@@ -10,7 +10,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 The Postgres store's behaviour changes at `REPEATABLE READ` and `SERIALIZABLE` (see Fixed;
 `onRetry` users should read it). Apart from that, the only other `src/` changes are a
-narrower parameter type on `fromNodeRedis` (see Fixed) and comments.
+more accurate parameter type on `fromNodeRedis` (see Fixed) and comments.
 
 ### Added
 - **The shared contract has a generated test.** 100 random schedules per store (a few
@@ -57,7 +57,7 @@ narrower parameter type on `fromNodeRedis` (see Fixed) and comments.
   tarball.
 - **Built with TypeScript 7** (was 5.9.3), the native compiler, taken on its own (#31).
   Nothing a consumer sees changes: the published `dist/` (`.js` and `.d.ts`) built by
-  7.0.2 was compared with what 5.9.3 built from the same source (#31). TypeScript is a dev
+  7.0.2 is byte-identical to what 5.9.3 builds from the same source (checked in #50). TypeScript is a dev
   dependency only, so installs are unaffected.
 - **README says the package is ESM only.** `require()` fails with
   `ERR_PACKAGE_PATH_NOT_EXPORTED`; the README now says so and shows `await import()`
