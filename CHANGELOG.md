@@ -44,8 +44,7 @@ narrower parameter type on `fromNodeRedis` (see Fixed) and comments.
   `test/contract.ts` said two stores run the contract (three do), and CONTRIBUTING.md
   now names the required checks, `test (22)` and `test (24)`.
 - **README: the benchmark note no longer calls the p99 an "upper bound".** One run on
-  a shared runner is one observation; an earlier run measured a 120 ms p99, as the
-  paragraph above the table already says.
+  a shared runner is one observation.
 - **README: the API section shows the `Outcome<T>` type** that `run` resolves to,
   condensed from `src/types.ts`. It was only described in prose.
 - **README: a "Which store" table.** The differences between the three stores were
@@ -58,7 +57,7 @@ narrower parameter type on `fromNodeRedis` (see Fixed) and comments.
   tarball.
 - **Built with TypeScript 7** (was 5.9.3), the native compiler, taken on its own (#31).
   Nothing a consumer sees changes: the published `dist/` (`.js` and `.d.ts`) built by
-  7.0.2 is byte-identical to what 5.9.3 built from the same source. TypeScript is a dev
+  7.0.2 was compared with what 5.9.3 built from the same source (#31). TypeScript is a dev
   dependency only, so installs are unaffected.
 - **README says the package is ESM only.** `require()` fails with
   `ERR_PACKAGE_PATH_NOT_EXPORTED`; the README now says so and shows `await import()`
@@ -87,7 +86,7 @@ narrower parameter type on `fromNodeRedis` (see Fixed) and comments.
   ordinary contention, not a failing effect. A `40001` from the effect itself is still
   re-thrown. If the claim is still failing with `40001` on the 50th pass, the error
   says so and carries that failure as its `cause`. Tests run the race at both levels
-  against a real Postgres. DESIGN.md, limitation 8.
+  against a real Postgres (skipped when `DATABASE_URL` is unset). DESIGN.md, limitation 8.
 
 ## [0.10.1] - 2026-11-23
 

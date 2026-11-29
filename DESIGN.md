@@ -76,7 +76,7 @@ the transaction's client as its context — so its writes join the same atom.
 
 The claim is a single atomic `SET key value NX PX` — only the first caller sets the
 key; everyone else gets "already set" and polls the key until it holds the result.
-The claim is written with a short **`pendingTtl`** (default 30s), so a holder that
+The claim is written with a short **`pendingTtlSeconds`** (default 30s), so a holder that
 crashes mid-effect frees the key in seconds rather than for the whole dedup window;
 on success the key is rewritten with the full `ttlSeconds`. If the effect throws,
 the holder deletes the key so a later delivery retries. Every claim's value carries
@@ -214,13 +214,13 @@ These are the things a reviewer should know going in. None are hidden.
 3. **The Redis store is not transactional with your effect.** Postgres runs the
    effect and the "done" record in one transaction, so they commit together or not
    at all. Redis has no such transaction here: the effect runs, *then* the result
-   is written. If the process dies in between, the key's short `pendingTtl`
+   is written. If the process dies in between, the key's short `pendingTtlSeconds`
    (default 30s) lapses and the next delivery re-runs the effect — so the Redis
    store is for effects that are themselves idempotent, or where the dedup window
    is the whole requirement. For an effect that must be atomic with a database
    write, use the Postgres store.
-4. **A Redis effect that outlives `pendingTtl` can run twice.** If the effect runs
-   longer than `pendingTtl`, the claim expires mid-flight and another caller can
+4. **A Redis effect that outlives `pendingTtlSeconds` can run twice.** If the effect runs
+   longer than `pendingTtlSeconds`, the claim expires mid-flight and another caller can
    claim the key and run the effect too. The ownership token (0.7.0) limits the
    damage: the late holder's result write and failure-release are
    compare-and-set / compare-and-delete against its own token, so it can no longer
@@ -231,7 +231,7 @@ These are the things a reviewer should know going in. None are hidden.
    That covers both outcomes of an expired claim: another caller took over (the
    effect may have run twice), or nobody did and nothing was recorded (the next
    delivery runs the effect again). Either way the one caller that knows sees it.
-   Set `pendingTtl` above the longest effect, or use the Postgres store.
+   Set `pendingTtlSeconds` above the longest effect, or use the Postgres store.
    Redis eviction policies (`allkeys-*`/`volatile-*`) can also drop a claim under
    memory pressure.
 5. **Stored results must be JSON-serialisable.** Every store keeps `result` as
@@ -243,7 +243,7 @@ These are the things a reviewer should know going in. None are hidden.
    Postgres the whole transaction rolls back, the effect's writes included; in
    memory the key is freed as for a failed effect; on Redis the effect has run
    and its claim is left to expire, like a failed result write, so a redelivery
-   after `pendingTtl` runs it again (waiters may time out after `maxWaitMs` first).
+   after `pendingTtlSeconds` runs it again (waiters may time out after `maxWaitMs` first).
    The memory store throws for these too, so this shows up in tests rather than
    first in production.
 6. **A slow effect holds a row lock and a pooled connection for its whole

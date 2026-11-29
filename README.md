@@ -114,7 +114,7 @@ Run `schema.sql` once to create the table it needs.
 
 ## Why it holds across many servers
 
-The Postgres store rests on two guarantees, not on application logic:
+The Postgres store rests on two database properties, not on application logic:
 
 1. **A `PRIMARY KEY` on the event id.** The first delivery inserts the row; a
    second delivery's insert does nothing (`ON CONFLICT DO NOTHING`). Only one
@@ -135,9 +135,9 @@ other didn't.
 
 ### `store.run(key, effect)`
 
-Runs `effect` once for `key`, within the limits of the store: fully on Postgres
-for the writes made through its transaction (inside the retention window you prune
-to), as a lease on Redis, within one process (and `maxEntries`) in memory.
+Runs `effect` once for `key`, within the limits of the store: on Postgres, for
+the writes made through its transaction (inside the retention window you prune to;
+the crash tests kill the process inside the effect and after commit), as a lease on Redis, within one process (and `maxEntries`) in memory.
 [DESIGN.md](DESIGN.md#the-guarantee-stated-precisely) has the exact statement.
 
 It resolves to an `Outcome<T>` (exported, from [`src/types.ts`](src/types.ts)):
@@ -158,9 +158,9 @@ type Outcome<T> = {
   running `effect` again, within the store's limits above.
 - Concurrent calls for the same key: one runs the effect; the rest wait and return
   `duplicate`. (On Redis this holds while the holder's lease lasts: an effect that
-  outlives `pendingTtl` can run twice, flagged with `lostClaim`. Redis waiters give
+  outlives `pendingTtlSeconds` can run twice, flagged with `lostClaim`. Redis waiters give
   up after `maxWaitMs`, default 5 s, and throw. If a holder crashed, its claim
-  blocks the key until `pendingTtl`, default 30 s, lapses, so redeliveries in that
+  blocks the key until `pendingTtlSeconds`, default 30 s, lapses, so redeliveries in that
   window fail and are retried by the provider.)
 - If `effect` throws, nothing is stored and the error is re-thrown, so a later
   delivery can retry.
@@ -234,7 +234,7 @@ the whole requirement; use Postgres when your write must be atomic with the
 The Redis store takes an optional `onRetry({ key, attempt })` hook, called when a
 waiter has to retry because the holder failed. Point it at a log line or a counter
 to see contention, and a key whose effect fails every time, before it reaches the
-retry cap. The Postgres store accepts the same hook, but it rarely fires there: a
+retry cap. The Postgres store accepts the same hook, but a holder's rollback does not fire it there: a
 waiter's `INSERT` blocks on the holder's uncommitted row and takes the claim
 directly when the holder rolls back, so a rollback is not a retry. It does fire there
 when the connection runs at `REPEATABLE READ` or `SERIALIZABLE`: a waiter that
@@ -246,8 +246,7 @@ committed result (DESIGN.md, limitation 8).
 From [this run](https://github.com/joshuavivo/exactly-once-webhooks/actions/runs/44785460964) of
 `main` (commit `b341d5d`; the run page shows it as `d79bc75`, the same files before the
 history was rewritten to correct the author email) on a GitHub-hosted runner (Node 22, linux/x64) against real
-Postgres 16 and Redis 7. Throughput and latency vary a lot between runners (an
-earlier run measured Postgres at 1,902 calls/s and a 120 ms p99); the "effect runs"
+Postgres 16 and Redis 7. Throughput and latency vary a lot between runners; the "effect runs"
 column is the one that doesn't move.
 Reproduce with `npm run bench` (add `DATABASE_URL` / `REDIS_URL` for the servers).
 
@@ -263,8 +262,7 @@ How to read it:
 - **Postgres pays for its guarantee.** Each call is a transaction with a row lock,
   so it's ~5.7k calls/s here with 32 in flight, and a p99 of ~11 ms. In return, the
   effect commits atomically with the record. A shared CI runner is noisy: that p99 is
-  what this one run measured, not a bound (the earlier run mentioned above measured
-  120 ms).
+  what this one run measured, not a bound.
 - **Hot key ≈ the effect's own time.** With a 20 ms effect, the 99 waiters get their
   answer about when the one real run finishes: memory and Redis add ~0–3 ms. The
   Redis row uses `pollIntervalMs: 2` (bench.ts); at the default of 25 a waiter can
@@ -279,7 +277,7 @@ How to read it:
   than once; your framework still receives and acks the webhook.
 - Not a signature verifier — verify the provider's signature before calling
   `run`.
-- Not a dependency to be scared of — it is a few hundred lines with no runtime
+- Not a dependency to be scared of — it is 683 lines (`wc -l src/*.ts`, comments included) with no runtime
   dependencies, and you can read all of it.
 
 ## Design and limitations
