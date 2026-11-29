@@ -112,7 +112,7 @@ app.post("/webhooks/stripe", async (req, res) => {
 
 Run `schema.sql` once to create the table it needs.
 
-## Why it is safe across many servers
+## Why it holds across many servers
 
 The Postgres store rests on two guarantees, not on application logic:
 
@@ -182,7 +182,7 @@ are never evicted.
 
 ### `createPostgresStore(pool, options?)`
 
-A store backed by Postgres and safe across processes. `pool` is anything with the
+A store backed by Postgres that works across processes. `pool` is anything with the
 small `connect()` / `query()` shape `pg` provides. `options.table` defaults to
 `"idempotency_keys"`. The effect's context is the transaction's client, so your
 writes join the same transaction.
@@ -201,7 +201,7 @@ expires keys on its own.
 
 ### `createRedisStore(redis, options?)`
 
-A store backed by Redis and safe across processes. The claim is an atomic
+A store backed by Redis that works across processes. The claim is an atomic
 `SET ... NX PX`; the TTL (`options.ttlSeconds`, default one day) is both the dedup
 window and the retention policy, so there is nothing to prune. `redis` is a small
 four-method shape (`setClaim`/`setIfValue`/`get`/`delIfValue`); `fromNodeRedis(client)`
