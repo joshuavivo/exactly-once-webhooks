@@ -6,6 +6,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-11-29
+
+The Postgres store's behaviour changes at `REPEATABLE READ` and `SERIALIZABLE` (see Fixed;
+`onRetry` users should read it). Apart from that, the only other `src/` changes are a
+narrower parameter type on `fromNodeRedis` (see Fixed) and comments.
+
 ### Added
 - **The shared contract has a generated test.** 100 random schedules per store (a few
   keys, up to eight duplicate and concurrent deliveries, planned effect failures), each
@@ -28,6 +34,15 @@ follow [Semantic Versioning](https://semver.org/).
   instead of "v4+".
 
 ### Changed
+- **README: wording and links.** "Safe across" became "works across" in the heading and
+  the Postgres and Redis store descriptions, since "safe" reads as a promise and the
+  sections below say exactly what holds. The links to `examples/payment-path` and `test/contract.ts`
+  point at GitHub, because the npm package does not contain those paths.
+- **README: the benchmark note names both commit ids.** It cited a commit that history
+  was rewritten away from (to correct the author email); it now gives the commit on `main`
+  and says the run page shows the earlier id for the same files. Also: a comment in
+  `test/contract.ts` said two stores run the contract (three do), and CONTRIBUTING.md
+  now names the required checks, `test (22)` and `test (24)`.
 - **README: the benchmark note no longer calls the p99 an "upper bound".** One run on
   a shared runner is one observation; an earlier run measured a 120 ms p99, as the
   paragraph above the table already says.
