@@ -44,7 +44,7 @@ No runtime dependencies. Node 22.18+ (it ships as TypeScript and compiled JS).
 ESM only: `import` it. `require("exactly-once-webhooks")` fails with
 `ERR_PACKAGE_PATH_NOT_EXPORTED`; from CommonJS, use `await import("exactly-once-webhooks")`.
 
-**The whole payment path in one place:** [`examples/payment-path`](examples/payment-path)
+**The whole payment path in one place:** [`examples/payment-path`](https://github.com/joshuavivo/exactly-once-webhooks/tree/main/examples/payment-path)
 verifies the signature, credits exactly once, writes an append-only ledger row in
 the same Postgres transaction, and dead-letters what it can't apply, with a test
 for each step. `node examples/payment-path/demo.ts` runs it with no services.
@@ -304,7 +304,7 @@ DATABASE_URL=postgres://eow:eow@localhost:5433/eow npm test
 docker compose down
 ```
 
-All three stores are held to the one shared contract in [`test/contract.ts`](test/contract.ts).
+All three stores are held to the one shared contract in [`test/contract.ts`](https://github.com/joshuavivo/exactly-once-webhooks/blob/main/test/contract.ts).
 
 ## Credits
 
