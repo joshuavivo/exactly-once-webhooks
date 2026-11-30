@@ -6,7 +6,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.10.2] - 2026-11-29
+## [0.10.2] - 2026-11-30
 
 The Postgres store's behaviour changes at `REPEATABLE READ` and `SERIALIZABLE` (see Fixed;
 `onRetry` users should read it). Apart from that, the only other `src/` changes are a
