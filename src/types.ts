@@ -82,4 +82,15 @@ export interface IdempotencyStore<Ctx = unknown> {
    * `findMissedEvents`. The three stores in this package implement it.
    */
   hasCompleted?(key: string): Promise<boolean>;
+
+  /**
+   * Optional. The batch form of `hasCompleted`: which of `keys` are COMPLETED,
+   * returned as a set. A key is in the set exactly when `hasCompleted(key)` would
+   * be `true`; every other key (pending, failed, unseen, forgotten) is left out.
+   * Duplicates in `keys` are fine and an empty list gives an empty set. It exists
+   * so a store can answer many keys in a few round trips instead of one each; the
+   * three stores in this package implement it. `findMissedEvents` uses it when
+   * present and falls back to `hasCompleted`.
+   */
+  completedAmong?(keys: readonly string[]): Promise<Set<string>>;
 }

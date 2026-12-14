@@ -114,5 +114,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): Idempotency
     return entries.get(key)?.status === "done";
   }
 
-  return { run, hasCompleted };
+  async function completedAmong(keys: readonly string[]): Promise<Set<string>> {
+    const done = new Set<string>();
+    for (const key of keys) if (entries.get(key)?.status === "done") done.add(key);
+    return done;
+  }
+
+  return { run, hasCompleted, completedAmong };
 }

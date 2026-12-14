@@ -23,6 +23,10 @@ export interface RedisLike {
    *  Lua script on real Redis — see `fromNodeRedis`). */
   setIfValue(key: string, expected: string, value: string, ttlMs: number): Promise<boolean>;
   get(key: string): Promise<string | null>;
+  /** Optional. GET many keys in one round trip; the result has one entry per key,
+   *  in order, `null` for a missing key (Redis MGET). Used by `completedAmong`;
+   *  without it the store reads the keys one at a time with `get`. */
+  mget?(keys: string[]): Promise<Array<string | null>>;
   /** Compare-and-delete: DEL the key only if its current value is exactly
    *  `expected`. Returns true if it deleted. Must be atomic, like `setIfValue`. */
   delIfValue(key: string, expected: string): Promise<boolean>;
@@ -60,6 +64,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // enough never to trip under healthy contention; reaching it means an effect is
 // failing deterministically, which should error rather than spin forever.
 const MAX_CLAIM_ATTEMPTS = 50;
+
+// Keys per MGET in completedAmong.
+const COMPLETED_AMONG_CHUNK = 1000;
 
 /**
  * Redis-backed store, safe across processes.
@@ -179,13 +186,42 @@ export function createRedisStore(redis: RedisLike, options: RedisStoreOptions = 
   // The result write replaces the short-lived `pending` claim with a `done`
   // record, so only that shape counts. A pending claim, a missing key and an
   // expired one are all false.
+  const isDone = (raw: string | null): boolean => raw !== null && (JSON.parse(raw) as { s?: string }).s === "done";
+
   async function hasCompleted(key: string): Promise<boolean> {
-    const raw = await redis.get(prefix + key);
-    if (raw === null) return false;
-    return (JSON.parse(raw) as { s?: string }).s === "done";
+    return isDone(await redis.get(prefix + key));
   }
 
-  return { run, hasCompleted };
+  // Redis Cluster refuses an MGET whose keys hash to different slots (CROSSSLOT),
+  // which a list of event ids almost always does. On that error, stop using MGET
+  // for this store and read the keys one by one, as hasCompleted does.
+  let useMget = typeof redis.mget === "function";
+  async function mgetOrNull(keys: string[]): Promise<Array<string | null> | null> {
+    try {
+      return await redis.mget!(keys);
+    } catch (err) {
+      if (!/CROSSSLOT/i.test(String((err as Error)?.message ?? err))) throw err;
+      useMget = false;
+      return null;
+    }
+  }
+
+  // The same test as hasCompleted (isDone), MGET per chunk of keys.
+  async function completedAmong(keys: readonly string[]): Promise<Set<string>> {
+    const unique = [...new Set(keys)];
+    const done = new Set<string>();
+    for (let i = 0; i < unique.length; i += COMPLETED_AMONG_CHUNK) {
+      const chunk = unique.slice(i, i + COMPLETED_AMONG_CHUNK);
+      const raws = useMget
+        ? await mgetOrNull(chunk.map((k) => prefix + k)) ?? await Promise.all(chunk.map((k) => redis.get(prefix + k)))
+        : await Promise.all(chunk.map((k) => redis.get(prefix + k)));
+      if (raws.length !== chunk.length) throw new Error(`mget returned ${raws.length} values for ${chunk.length} keys`);
+      chunk.forEach((k, j) => { if (isDone(raws[j]!)) done.add(k); });
+    }
+    return done;
+  }
+
+  return { run, hasCompleted, completedAmong };
 }
 
 // Compare-and-set / compare-and-delete as Lua, so the GET-compare and the write
@@ -210,6 +246,7 @@ export const DEL_IF_VALUE_LUA =
 export function fromNodeRedis(client: {
   set(key: string, value: string, opts: { NX: true; PX: number }): Promise<string | null>;
   get(key: string): Promise<string | null>;
+  mGet?(keys: string[]): Promise<ReadonlyArray<string | null>>;
   eval(script: string, opts: { keys: string[]; arguments: string[] }): Promise<unknown>;
 }): RedisLike {
   return {
@@ -223,6 +260,7 @@ export function fromNodeRedis(client: {
     get(key) {
       return client.get(key);
     },
+    ...(client.mGet ? { mget: async (keys: string[]) => [...(await client.mGet!(keys))] } : {}),
     async delIfValue(key, expected) {
       const r = await client.eval(DEL_IF_VALUE_LUA, { keys: [key], arguments: [expected] });
       return Number(r) === 1;
@@ -242,6 +280,7 @@ export function fromNodeRedis(client: {
 export function fromIoRedis(client: {
   set(key: string, value: string, px: "PX", ms: number, nx?: "NX"): Promise<string | null>;
   get(key: string): Promise<string | null>;
+  mget?(keys: string[]): Promise<Array<string | null>>;
   eval(script: string, numKeys: number, ...keysAndArgs: string[]): Promise<unknown>;
 }): RedisLike {
   return {
@@ -254,6 +293,7 @@ export function fromIoRedis(client: {
     get(key) {
       return client.get(key);
     },
+    ...(client.mget ? { mget: (keys: string[]) => client.mget!(keys) } : {}),
     async delIfValue(key, expected) {
       return Number(await client.eval(DEL_IF_VALUE_LUA, 1, key, expected)) === 1;
     },

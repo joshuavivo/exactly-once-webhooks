@@ -156,6 +156,50 @@ export function runContract({ label, makeStore, makeKey, propertyRuns = 100 }: C
     assert.equal(await has(nothing), true);
   });
 
+  test(`[${label}] completedAmong agrees with hasCompleted for done, pending, failed and unseen keys`, async () => {
+    const store = await makeStore();
+    assert.equal(typeof store.completedAmong, "function", "every store in this repo implements completedAmong");
+
+    const done = makeKey("among_done");
+    const pending = makeKey("among_pending");
+    const failed = makeKey("among_failed");
+    const unseen = makeKey("among_unseen");
+    await store.run(done, async () => "ok");
+    await assert.rejects(store.run(failed, async () => { throw new Error("boom"); }), /boom/);
+    let finish!: () => void;
+    const gate = new Promise<void>((r) => { finish = r; });
+    const running = store.run(pending, async () => { await gate; return "late"; });
+    await wait(40);
+
+    const keys = [unseen, done, pending, failed, done];
+    const among = await store.completedAmong!(keys);
+    assert.deepEqual([...among], [done], "only the completed key, once");
+    for (const k of keys) assert.equal(among.has(k), await store.hasCompleted!(k), `agrees with hasCompleted for ${k}`);
+
+    finish();
+    await running;
+    assert.deepEqual([...(await store.completedAmong!([pending, failed]))], [pending], "pending counts once it finishes");
+    assert.deepEqual([...(await store.completedAmong!([]))], [], "an empty list gives an empty set");
+  });
+
+  test(`[${label}] completedAmong handles more keys than one chunk`, async () => {
+    const store = await makeStore();
+    const doneKeys: string[] = [];
+    const all: string[] = [];
+    for (let i = 0; i < 2300; i++) {
+      const k = makeKey(`among_many_${i}`);
+      all.push(k);
+      if (i % 3 === 0) doneKeys.push(k);
+    }
+    // 767 completed records among 2300 keys (more than two 1000-key chunks).
+    for (let i = 0; i < doneKeys.length; i += 50) {
+      await Promise.all(doneKeys.slice(i, i + 50).map((k) => store.run(k, async () => k)));
+    }
+    const among = await store.completedAmong!(all);
+    assert.equal(among.size, doneKeys.length);
+    assert.deepEqual(all.filter((k) => among.has(k)), doneKeys);
+  });
+
   test(`[${label}] a failed effect stores nothing and can be retried`, async () => {
     const store = await makeStore();
     const key = makeKey("retry");

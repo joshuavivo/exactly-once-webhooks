@@ -307,6 +307,43 @@ test("hasCompleted releases its connection when the query fails", async () => {
   assert.equal(released, 1);
 });
 
+test("completedAmong queries done rows by one bound array per 1000 keys, on the configured table", async () => {
+  const calls: Array<{ sql: string; params?: unknown[] }> = [];
+  let released = 0;
+  const fakePool = {
+    async connect() {
+      return {
+        async query(sql: string, params?: unknown[]) {
+          calls.push({ sql, params });
+          return { rows: (params![0] as string[]).filter((k) => k.endsWith("7")).map((key) => ({ key })) };
+        },
+        release() { released += 1; },
+      };
+    },
+  } as unknown as Pool;
+  const store = createPostgresStore(fakePool, { table: "my_keys" });
+  const keys = Array.from({ length: 2100 }, (_, i) => `k${i}`);
+  const done = await store.completedAmong!([...keys, "k7"]);
+  assert.equal(calls.length, 3, "2100 distinct keys = 3 queries");
+  assert.match(calls[0]!.sql, /FROM my_keys WHERE key = ANY\(\$1::text\[\]\) AND status = 'done'/);
+  assert.deepEqual(calls.map((c) => (c.params![0] as string[]).length), [1000, 1000, 100]);
+  assert.equal(done.size, keys.filter((k) => k.endsWith("7")).length);
+  assert.equal(released, 1, "one connection for the whole call, given back");
+  assert.equal((await store.completedAmong!([])).size, 0);
+  assert.equal(calls.length, 3, "an empty list sends no query");
+});
+
+test("completedAmong releases its connection when a query fails", async () => {
+  let released = 0;
+  const fakePool = {
+    async connect() {
+      return { async query() { throw new Error("connection lost"); }, release() { released += 1; } };
+    },
+  } as unknown as Pool;
+  await assert.rejects(() => createPostgresStore(fakePool).completedAmong!(["a"]), /connection lost/);
+  assert.equal(released, 1);
+});
+
 test("pruneExpiredKeys rejects a bad table name and a negative window", async () => {
   const fakePool = { async connect() { throw new Error("unused"); } } as unknown as Pool;
   await assert.rejects(() => pruneExpiredKeys(fakePool, { olderThanSeconds: 1, table: "t; drop" }), /invalid table name/);

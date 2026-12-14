@@ -258,8 +258,10 @@ if (missed.length > 0) alert(`no completed record of: ${missed.join(", ")}`);
 
 `store.hasCompleted(key)` is true only when that key's effect finished and its done
 record exists; claimed-but-running, failed, never-seen and forgotten keys are false.
-`findMissedEvents` returns the ids it is false for, and throws for a store that does
-not implement it (all three here do). The keys must be the same strings you passed
+`findMissedEvents` returns the ids it is false for. It asks the store about all the ids
+at once with `store.completedAmong(keys)` (one query per 1000 keys on Postgres, one
+`MGET` per 1000 on Redis) when the store has it, otherwise one `hasCompleted` call per
+id, and it throws for a store with neither (all three here have both). The keys must be the same strings you passed
 to `store.run`.
 
 It reports false alarms in these cases, so read a hit as "look at this", not proof:

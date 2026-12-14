@@ -61,6 +61,9 @@ export type PostgresStoreOptions = {
 // into an error instead of an unbounded spin.
 const MAX_CLAIM_ATTEMPTS = 50;
 
+// Keys per query in completedAmong: bounds the size of one bound array parameter.
+const COMPLETED_AMONG_CHUNK = 1000;
+
 export function createPostgresStore(pool: Pool, options: PostgresStoreOptions = {}): IdempotencyStore<Queryable> {
   const table = options.table ?? "idempotency_keys";
   // The table name comes from the application, never from event data; it is not
@@ -198,7 +201,25 @@ export function createPostgresStore(pool: Pool, options: PostgresStoreOptions = 
     }
   }
 
-  return { run, hasCompleted };
+  // Same test as hasCompleted (status = 'done'), one query per chunk of keys.
+  async function completedAmong(keys: readonly string[]): Promise<Set<string>> {
+    const unique = [...new Set(keys)];
+    const done = new Set<string>();
+    if (unique.length === 0) return done;
+    const client = await pool.connect();
+    try {
+      for (let i = 0; i < unique.length; i += COMPLETED_AMONG_CHUNK) {
+        const chunk = unique.slice(i, i + COMPLETED_AMONG_CHUNK);
+        const res = await client.query(`SELECT key FROM ${table} WHERE key = ANY($1::text[]) AND status = 'done'`, [chunk]);
+        for (const row of res.rows as Array<{ key: string }>) done.add(row.key);
+      }
+      return done;
+    } finally {
+      client.release();
+    }
+  }
+
+  return { run, hasCompleted, completedAmong };
 }
 
 /**
