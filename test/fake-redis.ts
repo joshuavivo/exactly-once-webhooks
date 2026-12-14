@@ -41,6 +41,9 @@ export function createFakeRedis(): FakeRedis {
     async get(key) {
       return live(key);
     },
+    async mget(keys) {
+      return keys.map(live);
+    },
     async delIfValue(key, expected) {
       if (live(key) !== expected) return false;
       store.delete(key);

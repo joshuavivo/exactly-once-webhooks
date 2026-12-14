@@ -380,6 +380,7 @@ function ioredisStub() {
       return "OK";
     },
     async get(key: string) { return live(key); },
+    async mget(keys: string[]) { return keys.map(live); },
     async eval(script: string, numKeys: number, ...rest: string[]) {
       assert.equal(numKeys, 1);
       const [key, expected, value, ms] = rest as [string, string, string?, string?];
@@ -395,4 +396,42 @@ runContract({
   label: "redis-ioredis-adapter",
   makeStore: () => createRedisStore(fromIoRedis(ioredisStub()), { pollIntervalMs: 2 }),
   makeKey: (name) => name,
+});
+
+// completedAmong: MGET per chunk, prefixed keys, and the same reading as hasCompleted.
+
+test("completedAmong sends one prefixed MGET per 1000 keys and reads only done records", async () => {
+  const inner = createFakeRedis();
+  const mgets: string[][] = [];
+  let gets = 0;
+  const spy: RedisLike = {
+    ...inner,
+    async get(k) { gets += 1; return inner.get(k); },
+    async mget(keys) { mgets.push(keys); return inner.mget!(keys); },
+  };
+  const store = createRedisStore(spy, { keyPrefix: "p:" });
+  await store.run("k_1", async () => 1);
+  const getsBefore = gets;
+  const keys = Array.from({ length: 2500 }, (_, i) => `k_${i}`);
+  const done = await store.completedAmong!([...keys, "k_1"]);
+  assert.deepEqual([...done], ["k_1"]);
+  assert.deepEqual(mgets.map((m) => m.length), [1000, 1000, 500], "duplicates dropped, chunked at 1000");
+  assert.equal(mgets[0]![1], "p:k_1");
+  assert.equal(gets, getsBefore, "completedAmong did not GET per key");
+});
+
+test("completedAmong falls back to GET per key when the client has no mget, and treats foreign values like hasCompleted", async () => {
+  const inner = createFakeRedis();
+  const { mget: _unused, ...noMget } = inner;
+  const store = createRedisStore(noMget as RedisLike);
+  await store.run("evt_1", async () => 1);
+  assert.deepEqual([...(await store.completedAmong!(["evt_1", "evt_2"]))], ["evt_1"]);
+  // A value that is not this store's JSON throws in both paths, never reads as done.
+  await inner.setClaim("eow:evt_x", "not json", 1000);
+  await assert.rejects(() => store.hasCompleted!("evt_x"));
+  await assert.rejects(() => store.completedAmong!(["evt_x"]));
+  // Valid JSON of another shape is simply not done.
+  await inner.setClaim("eow:evt_y", JSON.stringify({ s: "other" }), 1000);
+  assert.equal(await store.hasCompleted!("evt_y"), false);
+  assert.equal((await store.completedAmong!(["evt_y"])).size, 0);
 });
