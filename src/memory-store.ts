@@ -108,5 +108,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): Idempotency
     }
   }
 
-  return { run };
+  // Only a "done" entry counts: a pending key is claimed but its effect has not
+  // finished, and a key whose effect threw was deleted.
+  async function hasCompleted(key: string): Promise<boolean> {
+    return entries.get(key)?.status === "done";
+  }
+
+  return { run, hasCompleted };
 }

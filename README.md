@@ -241,6 +241,38 @@ when the connection runs at `REPEATABLE READ` or `SERIALIZABLE`: a waiter that
 started before the holder committed takes one extra pass to read the holder's
 committed result (DESIGN.md, limitation 8).
 
+## Know when webhooks stop arriving
+
+The store makes an effect run once per event id. It cannot see an event that never
+arrives, for example after the provider disables your endpoint following days of
+failed deliveries (a 401 from an auth layer, a wrong signing secret, a broken
+deploy). Two small pieces let you check:
+
+```ts
+import { findMissedEvents } from "exactly-once-webhooks";
+
+// ids of events the provider says it sent in the last day (its events API)
+const missed = await findMissedEvents({ store, eventIds: recentEventIds });
+if (missed.length > 0) alert(`no completed record of: ${missed.join(", ")}`);
+```
+
+`store.hasCompleted(key)` is true only when that key's effect finished and its done
+record exists; claimed-but-running, failed, never-seen and forgotten keys are false.
+`findMissedEvents` returns the ids it is false for, and throws for a store that does
+not implement it (all three here do). The keys must be the same strings you passed
+to `store.run`.
+
+It reports false alarms in these cases, so read a hit as "look at this", not proof:
+a key you pruned, a Redis key past `ttlSeconds` or a memory key past `maxEntries`
+looks missed (pass only events newer than that window); an event type your endpoint
+is not subscribed to is never delivered; an event minutes old may still be in the
+provider's retry schedule.
+
+[`examples/stripe-delivery-check`](https://github.com/joshuavivo/exactly-once-webhooks/tree/main/examples/stripe-delivery-check)
+is a script for a daily cron: it lists Stripe's webhook endpoints (flags any
+`disabled`), lists recent events with `fetch` (no SDK), runs `findMissedEvents`, and
+exits non-zero on a problem. Its tests use a fake `fetch`; they do not call Stripe.
+
 ## Measured, not claimed
 
 From [this run](https://github.com/joshuavivo/exactly-once-webhooks/actions/runs/44785460964) of
@@ -277,7 +309,7 @@ How to read it:
   than once; your framework still receives and acks the webhook.
 - Not a signature verifier — verify the provider's signature before calling
   `run`.
-- Not a dependency to be scared of — it is 683 lines (`wc -l src/*.ts`, comments included) with no runtime
+- Not a dependency to be scared of — it is 769 lines (`wc -l src/*.ts`, comments included) with no runtime
   dependencies, and you can read all of it.
 
 ## Design and limitations

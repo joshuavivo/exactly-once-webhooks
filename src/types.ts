@@ -71,4 +71,15 @@ export interface IdempotencyStore<Ctx = unknown> {
    * store) so the effect and the idempotency record commit together.
    */
   run<T>(key: string, effect: (ctx: Ctx) => Promise<T>): Promise<Outcome<T>>;
+
+  /**
+   * Optional. Has `key` COMPLETED: did its effect finish and its done record get
+   * written? `true` only then. A key that is claimed but still running (pending),
+   * one whose effect threw, one that was never seen, and one the store has since
+   * forgotten (pruned, expired, evicted) are all `false`; the store cannot tell
+   * those apart, so "never completed" and "completed, then forgotten" look the
+   * same. It never runs an effect and never claims the key. Used by
+   * `findMissedEvents`. The three stores in this package implement it.
+   */
+  hasCompleted?(key: string): Promise<boolean>;
 }

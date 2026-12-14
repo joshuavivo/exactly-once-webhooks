@@ -6,6 +6,19 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **`hasCompleted(key)` on the stores (optional on `IdempotencyStore`).** True only when
+  the key's effect finished and its done record exists. A pending claim, a failed
+  effect, an unseen key and a forgotten one (pruned, expired, evicted) are false.
+  Implemented for the memory, Postgres and Redis stores and run by the shared contract
+  against all of them, including real Postgres and Redis.
+- **`findMissedEvents({ store, eventIds })`**: the ids the store has no completed record
+  of. Pruned or expired keys look missed, so pass only events newer than your prune
+  window or TTL; README, "Know when webhooks stop arriving".
+- **`examples/stripe-delivery-check`**: a cron-able script that flags disabled Stripe
+  webhook endpoints and recent events with no completed record, with global `fetch`
+  only. Tested against a fake `fetch`; not run against the live Stripe API here.
+
 ## [0.10.2] - 2026-11-30
 
 The Postgres store's behaviour changes at `REPEATABLE READ` and `SERIALIZABLE` (see Fixed;

@@ -176,7 +176,16 @@ export function createRedisStore(redis: RedisLike, options: RedisStoreOptions = 
     );
   }
 
-  return { run };
+  // The result write replaces the short-lived `pending` claim with a `done`
+  // record, so only that shape counts. A pending claim, a missing key and an
+  // expired one are all false.
+  async function hasCompleted(key: string): Promise<boolean> {
+    const raw = await redis.get(prefix + key);
+    if (raw === null) return false;
+    return (JSON.parse(raw) as { s?: string }).s === "done";
+  }
+
+  return { run, hasCompleted };
 }
 
 // Compare-and-set / compare-and-delete as Lua, so the GET-compare and the write

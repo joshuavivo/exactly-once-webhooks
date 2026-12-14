@@ -161,6 +161,20 @@ if (url) {
     await (pool as unknown as { end(): Promise<void> }).end();
   });
 
+  test("[postgres] hasCompleted is false again once the done row is pruned", async () => {
+    const pool = await loadPool();
+    if (!pool) throw new Error("DATABASE_URL set but pg could not be loaded");
+    const store = createPostgresStore(pool);
+    const key = `evt_pg_${runId}_has_pruned`;
+    await store.run(key, async () => "ok");
+    assert.equal(await store.hasCompleted!(key), true);
+    // Delete only this key: pruneExpiredKeys on the shared table could take other tests' rows.
+    const c = await pool.connect();
+    try { await c.query("DELETE FROM idempotency_keys WHERE key = $1", [key]); } finally { c.release(); }
+    assert.equal(await store.hasCompleted!(key), false, "a pruned key looks never-completed (the documented caveat)");
+    await (pool as unknown as { end(): Promise<void> }).end();
+  });
+
   // Close the SHARED pool the contract used, or its open handles keep the process
   // alive and the run hangs. A hook, not a test: it must also run when a name
   // filter (`--test-name-pattern`) selects only some tests.
@@ -256,6 +270,41 @@ test("a claim that never resolves gives up with a bounded error, not an infinite
   );
   assert.equal(connects, 50, "exactly the cap, not one fewer");
   assert.equal(releases, 50, "every pass gave its connection back");
+});
+
+// hasCompleted, verified against a fake pool (no database): a parameterised read of
+// 'done' rows only, on the configured table, and the connection always goes back.
+test("hasCompleted reads only 'done' rows by bound key, from the configured table", async () => {
+  const calls: Array<{ sql: string; params?: unknown[] }> = [];
+  let released = 0;
+  let rows: Array<Record<string, unknown>> = [{ "?column?": 1 }];
+  const fakePool = {
+    async connect() {
+      return {
+        async query(sql: string, params?: unknown[]) { calls.push({ sql, params }); return { rows }; },
+        release() { released += 1; },
+      };
+    },
+  } as unknown as Pool;
+  const store = createPostgresStore(fakePool, { table: "my_keys" });
+
+  assert.equal(await store.hasCompleted!("evt_1"), true);
+  assert.match(calls[0]!.sql, /FROM my_keys WHERE key = \$1 AND status = 'done'/);
+  assert.deepEqual(calls[0]!.params, ["evt_1"]);
+  rows = [];
+  assert.equal(await store.hasCompleted!("evt_2"), false);
+  assert.equal(released, 2);
+});
+
+test("hasCompleted releases its connection when the query fails", async () => {
+  let released = 0;
+  const fakePool = {
+    async connect() {
+      return { async query() { throw new Error("connection lost"); }, release() { released += 1; } };
+    },
+  } as unknown as Pool;
+  await assert.rejects(() => createPostgresStore(fakePool).hasCompleted!("evt_1"), /connection lost/);
+  assert.equal(released, 1);
 });
 
 test("pruneExpiredKeys rejects a bad table name and a negative window", async () => {

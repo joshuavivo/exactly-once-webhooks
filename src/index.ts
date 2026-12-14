@@ -1,4 +1,5 @@
 export type { IdempotencyStore, Outcome, RetryInfo } from "./types.ts";
+export { findMissedEvents } from "./delivery-gap.ts";
 export { createMemoryStore } from "./memory-store.ts";
 export {
   createPostgresStore,

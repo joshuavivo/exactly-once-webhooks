@@ -119,6 +119,43 @@ export function runContract({ label, makeStore, makeKey, propertyRuns = 100 }: C
     assert.deepEqual(b, { status: "processed", result: "b" });
   });
 
+  test(`[${label}] hasCompleted is true only once the effect has finished`, async () => {
+    const store = await makeStore();
+    assert.equal(typeof store.hasCompleted, "function", "every store in this repo implements hasCompleted");
+    const has = (k: string) => store.hasCompleted!(k);
+
+    const unseen = makeKey("has_unseen");
+    assert.equal(await has(unseen), false, "a key never run is not completed");
+
+    // In flight: claimed, effect not finished. Not completed, and asking does not
+    // disturb the run (it neither claims the key nor waits on it).
+    const inflight = makeKey("has_inflight");
+    let finish!: () => void;
+    const gate = new Promise<void>((r) => { finish = r; });
+    const running = store.run(inflight, async () => { await gate; return "done"; });
+    await wait(40);
+    assert.equal(await has(inflight), false, "a pending claim is not completed");
+    finish();
+    assert.deepEqual(await running, { status: "processed", result: "done" });
+    assert.equal(await has(inflight), true, "completed once the effect has returned");
+
+    // A duplicate delivery leaves it completed.
+    await store.run(inflight, async () => "again");
+    assert.equal(await has(inflight), true);
+
+    // A failed effect records nothing, so it is not completed, until a retry succeeds.
+    const failing = makeKey("has_failing");
+    await assert.rejects(store.run(failing, async () => { throw new Error("boom"); }), /boom/);
+    assert.equal(await has(failing), false, "a failed effect is not completed");
+    await store.run(failing, async () => "ok");
+    assert.equal(await has(failing), true);
+
+    // A result of null/undefined is still a completed run.
+    const nothing = makeKey("has_nothing");
+    await store.run(nothing, async () => undefined);
+    assert.equal(await has(nothing), true);
+  });
+
   test(`[${label}] a failed effect stores nothing and can be retried`, async () => {
     const store = await makeStore();
     const key = makeKey("retry");

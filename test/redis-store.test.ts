@@ -62,6 +62,23 @@ if (redisUrl) {
 
 // Redis-specific behaviour the other stores do not have.
 
+test("hasCompleted is false once the done record's TTL has passed (the documented caveat)", async () => {
+  const store = createRedisStore(createFakeRedis(), { ttlSeconds: 0.05 });
+  await store.run("evt_1", async () => "ok");
+  assert.equal(await store.hasCompleted!("evt_1"), true);
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(await store.hasCompleted!("evt_1"), false, "an expired key looks never-completed");
+});
+
+test("hasCompleted looks under the key prefix", async () => {
+  const redis = createFakeRedis();
+  const a = createRedisStore(redis, { keyPrefix: "a:" });
+  const b = createRedisStore(redis, { keyPrefix: "b:" });
+  await a.run("evt_1", async () => 1);
+  assert.equal(await a.hasCompleted!("evt_1"), true);
+  assert.equal(await b.hasCompleted!("evt_1"), false);
+});
+
 test("keys are stored under the prefix: \"eow:\" by default, or the one given", async () => {
   // Pinned with a recording adapter, not a real server: a wrong default prefix
   // still dedups, so nothing else notices it. It matters because the prefix is
