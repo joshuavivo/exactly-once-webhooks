@@ -84,7 +84,6 @@ const COMPLETED_AMONG_CHUNK = 1000;
  * is itself idempotent, or when the dedup window alone is enough. When the effect
  * must be atomic with a database write, use the Postgres store. (See DESIGN.md.)
  */
-
 export function createRedisStore(redis: RedisLike, options: RedisStoreOptions = {}): IdempotencyStore<undefined> {
   const prefix = options.keyPrefix ?? "eow:";
   // Validate up front. A zero, negative or NaN TTL becomes `PX 0`/`PX NaN`, which
