@@ -15,6 +15,12 @@ follow [Semantic Versioning](https://semver.org/).
 - **`findMissedEvents({ store, eventIds })`**: the ids the store has no completed record
   of. Pruned or expired keys look missed, so pass only events newer than your prune
   window or TTL; README, "Know when webhooks stop arriving".
+- **`completedAmong(keys)` on the stores (optional on `IdempotencyStore`).** The batch
+  form of `hasCompleted`: the set of keys that are completed, with the same meaning.
+  Postgres runs one query per 1000 keys and Redis one `MGET` per 1000 (`RedisLike` gains
+  an optional `mget`; the node-redis and ioredis adapters pass it through).
+  `findMissedEvents` uses it when the store has it, so a long id list is not one round
+  trip per id, and falls back to `hasCompleted` otherwise. No timings measured.
 - **`examples/stripe-delivery-check`**: a cron-able script that flags disabled Stripe
   webhook endpoints and recent events with no completed record, with global `fetch`
   only. Tested against a fake `fetch`; not run against the live Stripe API here.
