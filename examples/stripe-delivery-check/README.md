@@ -15,13 +15,15 @@ STRIPE_API_KEY=rk_live_... DATABASE_URL=postgres://... node examples/stripe-deli
 |---|---|
 | `STRIPE_API_KEY` | A restricted key with read access to Events and Webhook Endpoints. |
 | `DATABASE_URL` or `REDIS_URL` | The store your handler uses (default table `idempotency_keys`, default Redis prefix `eow:`; edit `cli.ts` if yours differ). |
-| `HOURS` | Window to check. Default 24. Keep it shorter than your prune window or Redis TTL. |
+| `HOURS` | Window to check. Default 24. Keep it shorter than your prune window or Redis TTL. At most 720: Stripe keeps events for 30 days. |
 | `EVENT_TYPES` | Comma-separated types your endpoint is subscribed to. |
 | `KEY_PREFIX` | What your handler puts before the event id in the store key, if anything. |
 | `GRACE_MINUTES` | Skip events younger than this. Default 10. |
+| `ALLOW_EMPTY` | Set to `1` if a window with no events is normal for your account. Otherwise zero events while an endpoint is enabled exits `1`: a test-mode key, a key without Events access, or a wrong window would all look like "nothing missed". |
 
 Exit codes: `0` nothing wrong, `1` a problem (a disabled endpoint, no enabled
-endpoint, events with no completed record, or a list cut off at the page cap),
+endpoint, events with no completed record, a list cut off at the page cap, or no
+events at all while an endpoint is enabled),
 `2` the check itself could not run (bad key, no store configured, Stripe
 unreachable). Wire either non-zero code to your alerting; a check that cannot run
 should not read as healthy.

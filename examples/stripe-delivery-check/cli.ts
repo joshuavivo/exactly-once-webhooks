@@ -45,6 +45,7 @@ async function main(): Promise<number> {
       ...(types ? { types } : {}),
       ...(process.env.GRACE_MINUTES ? { graceMinutes: Number(process.env.GRACE_MINUTES) } : {}),
       ...(process.env.KEY_PREFIX ? { keyPrefix: process.env.KEY_PREFIX } : {}),
+      ...(process.env.ALLOW_EMPTY === "1" ? { allowEmpty: true } : {}),
     });
     console.log(formatReport(result, hours));
     return result.problems.length === 0 ? 0 : 1;

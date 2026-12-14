@@ -25,6 +25,10 @@ export type CheckOptions = {
   graceMinutes?: number;
   /** Prefix your handler puts before the event id in the store key, if any. Default "". */
   keyPrefix?: string;
+  /** Treat an empty event window as fine. Default false: zero events while an endpoint
+   *  is enabled is reported, because a key from the wrong mode (test vs live), a key
+   *  without Events access, or a wrong window all look exactly like "nothing missed". */
+  allowEmpty?: boolean;
   /** Pages of 100 events to read at most. Default 50 (5000 events). */
   maxPages?: number;
   fetch?: typeof fetch;
@@ -51,6 +55,7 @@ export async function checkDelivery(options: CheckOptions): Promise<CheckResult>
   const hours = options.hours ?? 24;
   const graceMinutes = options.graceMinutes ?? 10;
   const maxPages = options.maxPages ?? 50;
+  if (hours > 720) throw new Error(`hours must be at most 720: Stripe keeps events for 30 days, got ${String(hours)}`);
   if (!(hours > 0)) throw new Error(`hours must be a positive number, got ${String(hours)}`);
   if (!(graceMinutes >= 0)) throw new Error(`graceMinutes must be non-negative, got ${String(graceMinutes)}`);
 
@@ -120,6 +125,9 @@ export async function checkDelivery(options: CheckOptions): Promise<CheckResult>
     }
   }
   if (eventsTruncated) problems.push(`event list was cut off at ${maxPages} pages; narrow the window or the types`);
+  if (ids.length === 0 && !options.allowEmpty && endpoints.some((e) => e.status === "enabled")) {
+    problems.push("no events in the window while an endpoint is enabled: check the key's mode (test vs live) and its Events access; set allowEmpty (ALLOW_EMPTY=1) if your account is quiet");
+  }
 
   const prefix = options.keyPrefix ?? "";
   const missed = await findMissedEvents({ store: options.store, eventIds: ids.map((id) => prefix + id) });

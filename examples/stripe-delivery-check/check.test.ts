@@ -46,9 +46,23 @@ test("healthy: an enabled endpoint and every event completed", async () => {
   assert.match(formatReport(r, 24), /OK$/);
 });
 
+test("zero events while an endpoint is enabled is a problem unless allowEmpty is set", async () => {
+  const { fetchFn } = fakeStripe({ endpoints: [enabled], events: [] });
+  const r = await checkDelivery({ apiKey: "sk_test_fake", store: await storeWith([]), fetch: fetchFn, now: () => NOW });
+  assert.equal(r.problems.length, 1);
+  assert.match(r.problems[0] ?? "", /no events in the window/);
+  const quiet = await checkDelivery({ apiKey: "sk_test_fake", store: await storeWith([]), fetch: fetchFn, now: () => NOW, allowEmpty: true });
+  assert.deepEqual(quiet.problems, []);
+});
+
+test("a window longer than Stripe's 30-day event retention is refused", async () => {
+  const { fetchFn } = fakeStripe({ endpoints: [enabled], events: [] });
+  await assert.rejects(checkDelivery({ apiKey: "sk_test_fake", store: await storeWith([]), fetch: fetchFn, now: () => NOW, hours: 721 }), /at most 720/);
+});
+
 test("a disabled endpoint is a problem, named in the report", async () => {
   const { fetchFn } = fakeStripe({ endpoints: [enabled, disabled], events: [] });
-  const r = await checkDelivery({ apiKey: "sk_test_fake", store: createMemoryStore(), fetch: fetchFn, now: () => NOW });
+  const r = await checkDelivery({ apiKey: "sk_test_fake", store: createMemoryStore(), fetch: fetchFn, now: () => NOW, allowEmpty: true });
   assert.deepEqual(r.disabledEndpoints, ["we_2"]);
   assert.equal(r.problems.length, 1);
   assert.match(r.problems[0]!, /we_2.*disabled/);
