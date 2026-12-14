@@ -59,6 +59,48 @@ test("a store without hasCompleted is refused, not treated as all-missed or all-
   await assert.rejects(findMissedEvents({ store: bare, eventIds: ["evt_1"] }), /hasCompleted/);
 });
 
+test("uses completedAmong once for the whole list, not hasCompleted per id", async () => {
+  const mem = createMemoryStore();
+  await mem.run("evt_1", async () => 1);
+  const batches: string[][] = [];
+  let singles = 0;
+  const store = {
+    run: mem.run,
+    hasCompleted: async (k: string) => { singles += 1; return mem.hasCompleted!(k); },
+    completedAmong: async (keys: readonly string[]) => { batches.push([...keys]); return mem.completedAmong!(keys); },
+  };
+  const missed = await findMissedEvents({ store, eventIds: ["evt_3", "evt_1", "evt_2", "evt_3"] });
+  assert.deepEqual(missed, ["evt_3", "evt_2"], "input order, duplicates once");
+  assert.deepEqual(batches, [["evt_3", "evt_1", "evt_2"]]);
+  assert.equal(singles, 0);
+  assert.deepEqual(await findMissedEvents({ store, eventIds: [] }), []);
+});
+
+test("falls back to hasCompleted for a store that has only that", async () => {
+  const mem = createMemoryStore();
+  await mem.run("evt_1", async () => 1);
+  const asked: string[] = [];
+  const store = { run: mem.run, hasCompleted: async (k: string) => { asked.push(k); return mem.hasCompleted!(k); } };
+  assert.deepEqual(await findMissedEvents({ store, eventIds: ["evt_2", "evt_1", "evt_2", "evt_3"] }), ["evt_2", "evt_3"]);
+  assert.deepEqual(asked, ["evt_2", "evt_1", "evt_3"]);
+});
+
+test("a store with only completedAmong works too", async () => {
+  const mem = createMemoryStore();
+  await mem.run("evt_1", async () => 1);
+  const store = { run: mem.run, completedAmong: mem.completedAmong };
+  assert.deepEqual(await findMissedEvents({ store, eventIds: ["evt_1", "evt_2"] }), ["evt_2"]);
+});
+
+test("the Redis store answers a long list through the batch path", async () => {
+  const store = createRedisStore(createFakeRedis());
+  await store.run("evt_5", async () => 1);
+  const ids = Array.from({ length: 2500 }, (_, i) => `evt_${i}`);
+  const missed = await findMissedEvents({ store, eventIds: ids });
+  assert.equal(missed.length, 2499);
+  assert.deepEqual(missed, ids.filter((i) => i !== "evt_5"));
+});
+
 test("accepts any iterable of ids", async () => {
   const store = createMemoryStore();
   assert.deepEqual(await findMissedEvents({ store, eventIds: new Set(["a", "b"]) }), ["a", "b"]);

@@ -13,7 +13,7 @@ import { findMissedEvents, type IdempotencyStore } from "../../src/index.ts";
 
 export type CheckOptions = {
   apiKey: string;
-  store: Pick<IdempotencyStore<unknown>, "run" | "hasCompleted">;
+  store: Pick<IdempotencyStore<unknown>, "run" | "hasCompleted" | "completedAmong">;
   /** Look at events created in the last `hours` hours. Default 24. */
   hours?: number;
   /** Only these event types (Stripe's `types[]`, at most 20). Pass the types your

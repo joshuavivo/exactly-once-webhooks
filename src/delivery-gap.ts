@@ -23,24 +23,30 @@ import type { IdempotencyStore } from "./types.ts";
  *   missed. Pass only the event types the endpoint receives.
  * - A key whose effect is still running reads as not completed.
  *
- * Throws if the store has no `hasCompleted` (it is optional on the interface); the
- * three stores in this package all have it.
+ * Uses the store's batch `completedAmong(keys)` when it has one (a few round trips
+ * for the whole list on the Postgres and Redis stores), else `hasCompleted(key)` one
+ * id at a time. Both mean the same thing. Throws if the store has neither (both are
+ * optional on the interface); the three stores in this package have both.
  */
 export async function findMissedEvents(options: {
-  /** Any store; only its optional `hasCompleted` is read (`run` is in the type so it is not all-optional). */
-  store: Pick<IdempotencyStore<unknown>, "run" | "hasCompleted">;
+  /** Any store; only its optional `completedAmong` / `hasCompleted` are read (`run` is in the type so it is not all-optional). */
+  store: Pick<IdempotencyStore<unknown>, "run" | "hasCompleted" | "completedAmong">;
   eventIds: Iterable<string>;
 }): Promise<string[]> {
   const { store } = options;
-  if (typeof store.hasCompleted !== "function") {
-    throw new Error("findMissedEvents needs a store with hasCompleted(key); this store does not implement it");
+  if (typeof store.completedAmong !== "function" && typeof store.hasCompleted !== "function") {
+    throw new Error(
+      "findMissedEvents needs a store with completedAmong(keys) or hasCompleted(key); this store implements neither",
+    );
+  }
+  const ids = [...new Set(options.eventIds)];
+  if (typeof store.completedAmong === "function") {
+    const done = await store.completedAmong(ids);
+    return ids.filter((id) => !done.has(id));
   }
   const missed: string[] = [];
-  const seen = new Set<string>();
-  for (const id of options.eventIds) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    if (!(await store.hasCompleted(id))) missed.push(id);
+  for (const id of ids) {
+    if (!(await store.hasCompleted!(id))) missed.push(id);
   }
   return missed;
 }
