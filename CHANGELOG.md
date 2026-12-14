@@ -18,7 +18,9 @@ follow [Semantic Versioning](https://semver.org/).
 - **`completedAmong(keys)` on the stores (optional on `IdempotencyStore`).** The batch
   form of `hasCompleted`: the set of keys that are completed, with the same meaning.
   Postgres runs one query per 1000 keys and Redis one `MGET` per 1000 (`RedisLike` gains
-  an optional `mget`; the node-redis and ioredis adapters pass it through).
+  an optional `mget`; the node-redis and ioredis adapters pass it through). On Redis
+  Cluster, where an MGET across hash slots fails with CROSSSLOT, the store falls back
+  to one GET per key, as `hasCompleted` does.
   `findMissedEvents` uses it when the store has it, so a long id list is not one round
   trip per id, and falls back to `hasCompleted` otherwise. No timings measured.
 - **`examples/stripe-delivery-check`**: a cron-able script that flags disabled Stripe

@@ -435,3 +435,22 @@ test("completedAmong falls back to GET per key when the client has no mget, and 
   assert.equal(await store.hasCompleted!("evt_y"), false);
   assert.equal((await store.completedAmong!(["evt_y"])).size, 0);
 });
+
+test("completedAmong on Redis Cluster: a CROSSSLOT MGET falls back to GET per key, once; other MGET errors still throw", async () => {
+  const inner = createFakeRedis();
+  let mgetCalls = 0;
+  const cluster: RedisLike = {
+    ...inner,
+    async mget() { mgetCalls += 1; throw new Error("CROSSSLOT Keys in request don't hash to the same slot"); },
+  };
+  const store = createRedisStore(cluster);
+  await store.run("evt_1", async () => 1);
+  await store.run("evt_1500", async () => 1);
+  const keys = Array.from({ length: 2000 }, (_, i) => `evt_${i}`);
+  assert.deepEqual([...(await store.completedAmong!(keys))].sort(), ["evt_1", "evt_1500"]);
+  assert.deepEqual([...(await store.completedAmong!(["evt_1", "evt_2"]))], ["evt_1"]);
+  assert.equal(mgetCalls, 1, "after the first CROSSSLOT the store stops trying MGET");
+
+  const broken: RedisLike = { ...inner, async mget() { throw new Error("ECONNRESET"); } };
+  await assert.rejects(() => createRedisStore(broken).completedAmong!(["evt_1"]), /ECONNRESET/);
+});

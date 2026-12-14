@@ -65,6 +65,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // failing deterministically, which should error rather than spin forever.
 const MAX_CLAIM_ATTEMPTS = 50;
 
+// Keys per MGET in completedAmong.
+const COMPLETED_AMONG_CHUNK = 1000;
+
 /**
  * Redis-backed store, safe across processes.
  *
@@ -81,8 +84,6 @@ const MAX_CLAIM_ATTEMPTS = 50;
  * is itself idempotent, or when the dedup window alone is enough. When the effect
  * must be atomic with a database write, use the Postgres store. (See DESIGN.md.)
  */
-// Keys per MGET in completedAmong.
-const COMPLETED_AMONG_CHUNK = 1000;
 
 export function createRedisStore(redis: RedisLike, options: RedisStoreOptions = {}): IdempotencyStore<undefined> {
   const prefix = options.keyPrefix ?? "eow:";
@@ -192,14 +193,28 @@ export function createRedisStore(redis: RedisLike, options: RedisStoreOptions = 
     return isDone(await redis.get(prefix + key));
   }
 
+  // Redis Cluster refuses an MGET whose keys hash to different slots (CROSSSLOT),
+  // which a list of event ids almost always does. On that error, stop using MGET
+  // for this store and read the keys one by one, as hasCompleted does.
+  let useMget = typeof redis.mget === "function";
+  async function mgetOrNull(keys: string[]): Promise<Array<string | null> | null> {
+    try {
+      return await redis.mget!(keys);
+    } catch (err) {
+      if (!/CROSSSLOT/i.test(String((err as Error)?.message ?? err))) throw err;
+      useMget = false;
+      return null;
+    }
+  }
+
   // The same test as hasCompleted (isDone), MGET per chunk of keys.
   async function completedAmong(keys: readonly string[]): Promise<Set<string>> {
     const unique = [...new Set(keys)];
     const done = new Set<string>();
     for (let i = 0; i < unique.length; i += COMPLETED_AMONG_CHUNK) {
       const chunk = unique.slice(i, i + COMPLETED_AMONG_CHUNK);
-      const raws = redis.mget
-        ? await redis.mget(chunk.map((k) => prefix + k))
+      const raws = useMget
+        ? await mgetOrNull(chunk.map((k) => prefix + k)) ?? await Promise.all(chunk.map((k) => redis.get(prefix + k)))
         : await Promise.all(chunk.map((k) => redis.get(prefix + k)));
       if (raws.length !== chunk.length) throw new Error(`mget returned ${raws.length} values for ${chunk.length} keys`);
       chunk.forEach((k, j) => { if (isDone(raws[j]!)) done.add(k); });
