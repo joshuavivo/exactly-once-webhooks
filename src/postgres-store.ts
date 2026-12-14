@@ -185,7 +185,20 @@ export function createPostgresStore(pool: Pool, options: PostgresStoreOptions = 
     );
   }
 
-  return { run };
+  // A row is 'done' only once the effect's transaction has committed (the status
+  // flips inside it), and an uncommitted 'pending' claim is invisible to this
+  // read. So `true` means the effect and its done record both committed.
+  async function hasCompleted(key: string): Promise<boolean> {
+    const client = await pool.connect();
+    try {
+      const res = await client.query(`SELECT 1 FROM ${table} WHERE key = $1 AND status = 'done'`, [key]);
+      return res.rows.length === 1;
+    } finally {
+      client.release();
+    }
+  }
+
+  return { run, hasCompleted };
 }
 
 /**
