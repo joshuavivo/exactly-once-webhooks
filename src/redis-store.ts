@@ -68,6 +68,24 @@ const MAX_CLAIM_ATTEMPTS = 50;
 // Keys per MGET in completedAmong.
 const COMPLETED_AMONG_CHUNK = 1000;
 
+// Reads a value this store wrote. A value that is not JSON was written by
+// something else under the same prefix: throw, naming the key, rather than read
+// it as either state. JSON that is not an object (`null`, a number) is a foreign
+// record of another shape and reads as not done, like `{"s":"other"}`.
+type StoredRecord = { s?: string; r?: unknown; t?: string };
+function parseRecord(key: string, raw: string): StoredRecord | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    throw new Error(
+      `key ${JSON.stringify(key)} holds a value this store did not write (not JSON); ` +
+        "is something else using the same keyPrefix?",
+    );
+  }
+  return typeof v === "object" && v !== null ? (v as StoredRecord) : null;
+}
+
 /**
  * Redis-backed store, safe across processes.
  *
@@ -165,8 +183,8 @@ export function createRedisStore(redis: RedisLike, options: RedisStoreOptions = 
           }
           break;
         }
-        const parsed = JSON.parse(raw) as { s: "pending" | "done"; r?: unknown; t?: string };
-        if (parsed.s === "done") {
+        const parsed = parseRecord(k, raw);
+        if (parsed?.s === "done") {
           // `?? null`: a function or Symbol result was dropped by JSON.stringify,
           // so `r` is missing; report null, as the Postgres and memory stores do.
           return { status: "duplicate", result: (parsed.r ?? null) as T };
@@ -186,10 +204,10 @@ export function createRedisStore(redis: RedisLike, options: RedisStoreOptions = 
   // The result write replaces the short-lived `pending` claim with a `done`
   // record, so only that shape counts. A pending claim, a missing key and an
   // expired one are all false.
-  const isDone = (raw: string | null): boolean => raw !== null && (JSON.parse(raw) as { s?: string }).s === "done";
+  const isDone = (k: string, raw: string | null): boolean => raw !== null && parseRecord(k, raw)?.s === "done";
 
   async function hasCompleted(key: string): Promise<boolean> {
-    return isDone(await redis.get(prefix + key));
+    return isDone(prefix + key, await redis.get(prefix + key));
   }
 
   // Redis Cluster refuses an MGET whose keys hash to different slots (CROSSSLOT),
@@ -216,7 +234,7 @@ export function createRedisStore(redis: RedisLike, options: RedisStoreOptions = 
         ? await mgetOrNull(chunk.map((k) => prefix + k)) ?? await Promise.all(chunk.map((k) => redis.get(prefix + k)))
         : await Promise.all(chunk.map((k) => redis.get(prefix + k)));
       if (raws.length !== chunk.length) throw new Error(`mget returned ${raws.length} values for ${chunk.length} keys`);
-      chunk.forEach((k, j) => { if (isDone(raws[j]!)) done.add(k); });
+      chunk.forEach((k, j) => { if (isDone(prefix + k, raws[j]!)) done.add(k); });
     }
     return done;
   }
