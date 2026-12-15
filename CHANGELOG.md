@@ -33,8 +33,8 @@ follow [Semantic Versioning](https://semver.org/).
   JSON parse error. JSON `null` or a number reads as not done, like any other foreign
   shape, instead of throwing a `TypeError`.
 
-### Documentation
-- Redis eviction: every key has a TTL, so `allkeys-*` and `volatile-*` policies can both
+### Changed
+- Docs: Redis eviction: every key has a TTL, so `allkeys-*` and `volatile-*` policies can both
   drop a done record early; use `noeviction`. The delivery check example takes
   `STORE_TABLE` / `STORE_PREFIX` for a non-default Postgres table or Redis prefix.
 

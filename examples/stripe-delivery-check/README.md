@@ -16,7 +16,7 @@ STRIPE_API_KEY=rk_live_... DATABASE_URL=postgres://... node examples/stripe-deli
 | `STRIPE_API_KEY` | A restricted key with read access to Events and Webhook Endpoints. |
 | `DATABASE_URL` or `REDIS_URL` | The store your handler uses (default table `idempotency_keys`, default Redis prefix `eow:`; set `STORE_TABLE` / `STORE_PREFIX` below if yours differ). |
 | `STORE_TABLE` | Postgres only: the `table` you passed to `createPostgresStore`, if not `idempotency_keys`. |
-| `STORE_PREFIX` | Redis only: the `keyPrefix` you passed to `createRedisStore`, if not `eow:`. Not the same as `KEY_PREFIX`. |
+| `STORE_PREFIX` | Redis only: the `keyPrefix` you passed to `createRedisStore`, if not `eow:`. Set but empty means no prefix. Not the same as `KEY_PREFIX`. |
 | `HOURS` | Window to check. Default 24. Keep it shorter than your prune window or Redis TTL. At most 720: Stripe keeps events for 30 days. |
 | `EVENT_TYPES` | Comma-separated types your endpoint is subscribed to. |
 | `KEY_PREFIX` | What your handler puts before the event id in the store key, if anything. |
