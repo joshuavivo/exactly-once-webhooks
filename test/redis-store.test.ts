@@ -454,3 +454,16 @@ test("completedAmong on Redis Cluster: a CROSSSLOT MGET falls back to GET per ke
   const broken: RedisLike = { ...inner, async mget() { throw new Error("ECONNRESET"); } };
   await assert.rejects(() => createRedisStore(broken).completedAmong!(["evt_1"]), /ECONNRESET/);
 });
+
+test("a foreign value under the prefix: non-JSON throws naming the key; JSON null or a number reads as not done", async () => {
+  const inner = createFakeRedis();
+  const store = createRedisStore(inner, { keyPrefix: "p:" });
+  await inner.setClaim("p:evt_bad", "not json", 1000);
+  await assert.rejects(() => store.hasCompleted!("evt_bad"), /"p:evt_bad".*did not write.*keyPrefix/);
+  await assert.rejects(() => store.completedAmong!(["evt_bad"]), /"p:evt_bad"/);
+  await inner.setClaim("p:evt_null", "null", 1000);
+  await inner.setClaim("p:evt_num", "5", 1000);
+  assert.equal(await store.hasCompleted!("evt_null"), false);
+  assert.equal(await store.hasCompleted!("evt_num"), false);
+  assert.equal((await store.completedAmong!(["evt_null", "evt_num"])).size, 0);
+});

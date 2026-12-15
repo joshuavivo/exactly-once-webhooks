@@ -229,6 +229,16 @@ is written. Use it when the effect is itself idempotent, or when the dedup windo
 the whole requirement; use Postgres when your write must be atomic with the
 "handled" record. [`DESIGN.md`](DESIGN.md) spells out the trade-offs.
 
+Every key this store writes carries a TTL, so under `maxmemory` both the `allkeys-*`
+and the `volatile-*` eviction policies can drop a done record before its window ends;
+that delivery then runs again, and the delivery check reports it as missed. Prefer
+`maxmemory-policy noeviction` and watch memory: when a `noeviction` Redis is full, writes
+fail instead. A failed claim errors before the effect runs and the provider retries; a
+failed result write lands after it, so that delivery runs again, the same as an eviction,
+but as an error you can see. Keep the `keyPrefix` to this store: a value under the prefix
+that is not this store's JSON makes `run`, `hasCompleted` and `completedAmong` throw,
+naming the key.
+
 ### `onRetry` (Redis and Postgres stores)
 
 The Redis store takes an optional `onRetry({ key, attempt })` hook, called when a

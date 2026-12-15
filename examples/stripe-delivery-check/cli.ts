@@ -24,14 +24,14 @@ async function main(): Promise<number> {
     const specifier = "pg";
     const pg = (await import(specifier)) as { default: { Pool: new (c: { connectionString: string }) => unknown } };
     const pool = new pg.default.Pool({ connectionString: process.env.DATABASE_URL }) as Pool & { end(): Promise<void> };
-    store = createPostgresStore(pool);
+    store = createPostgresStore(pool, process.env.STORE_TABLE ? { table: process.env.STORE_TABLE } : {});
     close = () => pool.end();
   } else if (process.env.REDIS_URL) {
     const specifier = "redis";
     const mod = (await import(specifier)) as { createClient: (o: { url: string }) => Parameters<typeof fromNodeRedis>[0] & { connect(): Promise<unknown>; quit(): Promise<unknown> } };
     const client = mod.createClient({ url: process.env.REDIS_URL });
     await client.connect();
-    store = createRedisStore(fromNodeRedis(client));
+    store = createRedisStore(fromNodeRedis(client), process.env.STORE_PREFIX !== undefined ? { keyPrefix: process.env.STORE_PREFIX } : {});
     close = async () => { await client.quit(); };
   } else {
     throw new Error("set DATABASE_URL or REDIS_URL");
