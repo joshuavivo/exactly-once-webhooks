@@ -27,6 +27,17 @@ follow [Semantic Versioning](https://semver.org/).
   webhook endpoints and recent events with no completed record, with global `fetch`
   only. Tested against a fake `fetch`; not run against the live Stripe API here.
 
+### Fixed
+- **Redis store: a foreign value under the key prefix.** A value that is not JSON now
+  throws an error naming the key and pointing at a shared `keyPrefix`, instead of a bare
+  JSON parse error. JSON `null` or a number reads as not done, like any other foreign
+  shape, instead of throwing a `TypeError`.
+
+### Documentation
+- Redis eviction: every key has a TTL, so `allkeys-*` and `volatile-*` policies can both
+  drop a done record early; use `noeviction`. The delivery check example takes
+  `STORE_TABLE` / `STORE_PREFIX` for a non-default Postgres table or Redis prefix.
+
 ## [0.10.2] - 2026-11-30
 
 The Postgres store's behaviour changes at `REPEATABLE READ` and `SERIALIZABLE` (see Fixed;

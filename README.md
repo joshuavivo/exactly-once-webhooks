@@ -229,6 +229,13 @@ is written. Use it when the effect is itself idempotent, or when the dedup windo
 the whole requirement; use Postgres when your write must be atomic with the
 "handled" record. [`DESIGN.md`](DESIGN.md) spells out the trade-offs.
 
+Every key this store writes carries a TTL, so under `maxmemory` both the `allkeys-*`
+and the `volatile-*` eviction policies can drop a done record before its window ends;
+that delivery then runs again, and the delivery check reports it as missed. Give the
+store a Redis with `maxmemory-policy noeviction` (or one with room to spare), and keep
+its `keyPrefix` to itself: a value under the prefix that is not this store's JSON makes
+`hasCompleted` and `completedAmong` throw, naming the key.
+
 ### `onRetry` (Redis and Postgres stores)
 
 The Redis store takes an optional `onRetry({ key, attempt })` hook, called when a
