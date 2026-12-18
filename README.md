@@ -236,8 +236,9 @@ that delivery then runs again, and the delivery check reports it as missed. Pref
 fail instead. A failed claim errors before the effect runs and the provider retries; a
 failed result write lands after it, so that delivery runs again, the same as an eviction,
 but as an error you can see. Keep the `keyPrefix` to this store: a value under the prefix
-that is not this store's JSON makes `run`, `hasCompleted` and `completedAmong` throw,
-naming the key.
+that is not JSON makes `run`, `hasCompleted` and `completedAmong` throw, naming the key.
+Other JSON there (`null`, a number, a string, an array) never reads as done: the check
+reports it as missed, and `run` waits on it until `maxWaitMs` and then throws a timeout.
 
 ### `onRetry` (Redis and Postgres stores)
 
@@ -256,8 +257,7 @@ committed result (DESIGN.md, limitation 8).
 The store makes an effect run once per event id. It cannot see an event that never
 arrives, for example after the provider disables your endpoint following days of
 failed deliveries (a 401 from an auth layer, a wrong signing secret, a broken
-deploy). Two small pieces let you check. They are on `main` and come in the next release;
-the current npm version, 0.10.2, does not export them yet.
+deploy). Two small pieces let you check; both are in 0.11.0 and later.
 
 ```ts
 import { findMissedEvents } from "exactly-once-webhooks";
@@ -267,7 +267,8 @@ const missed = await findMissedEvents({ store, eventIds: recentEventIds });
 if (missed.length > 0) alert(`no completed record of: ${missed.join(", ")}`);
 ```
 
-`store.hasCompleted(key)` is true only when that key's effect finished and its done
+`store.hasCompleted?.(key)` (the method is optional on the `IdempotencyStore` type, so
+strict TypeScript wants the `?.`; all three stores here have it) is true only when that key's effect finished and its done
 record exists; claimed-but-running, failed, never-seen and forgotten keys are false.
 `findMissedEvents` returns the ids it is false for. It asks the store about all the ids
 at once with `store.completedAmong(keys)` (one query per 1000 keys on Postgres, one
@@ -277,7 +278,8 @@ to `store.run`.
 
 It reports false alarms in these cases, so read a hit as "look at this", not proof:
 a key you pruned, a Redis key past `ttlSeconds` or a memory key past `maxEntries`
-looks missed (pass only events newer than that window); an event type your endpoint
+looks missed (pass only events newer than that window); a Redis `run` that returned
+`lostClaim: true` ran its effect but may have left no done record; an event type your endpoint
 is not subscribed to is never delivered; an event minutes old may still be in the
 provider's retry schedule.
 
