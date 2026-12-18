@@ -257,7 +257,7 @@ committed result (DESIGN.md, limitation 8).
 The store makes an effect run once per event id. It cannot see an event that never
 arrives, for example after the provider disables your endpoint following days of
 failed deliveries (a 401 from an auth layer, a wrong signing secret, a broken
-deploy). Two small pieces let you check; both are in 0.11.0 and later.
+deploy). Two small pieces let you check; on npm, both are in 0.11.1 and later.
 
 ```ts
 import { findMissedEvents } from "exactly-once-webhooks";

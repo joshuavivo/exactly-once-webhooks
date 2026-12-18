@@ -6,7 +6,22 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-18
+
+No change to the library: `src/` is the same as 0.11.0. 0.11.0 was tagged and released on
+GitHub but never reached npm: the workflow's publish step failed there. 0.11.1 is that code,
+published to npm. Coming from 0.10.2, read the 0.11.0 notes below for what is new.
+
+### Changed
+- **The release workflow publishes with npm trusted publishing** (OpenID Connect) instead
+  of a stored token. npm checks the run's identity against the trusted publisher set on
+  the package, so there is no `NPM_TOKEN` to expire. The npm job runs Node 24 and npm 11.
+- **README: the delivery-check note names 0.11.1** as the first version on npm with these
+  functions. CONTRIBUTING's release steps describe trusted publishing instead of the token.
+
 ## [0.11.0] - 2026-12-18
+
+GitHub release only; this version is not on npm (see 0.11.1).
 
 ### Added
 - **`hasCompleted(key)` on the stores (optional on `IdempotencyStore`).** True only when
