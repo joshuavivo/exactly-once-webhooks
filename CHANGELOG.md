@@ -6,6 +6,14 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Docs: a Redis key of another type under the store's prefix.** `run` and `hasCompleted`
+  throw `WRONGTYPE` for it; `completedAmong` also throws when it reads key by key (Redis
+  Cluster after CROSSSLOT), but reads it as not done when it reads with `MGET`, which
+  returns nothing for a non-string key. The README's `keyPrefix` paragraph and the
+  `completedAmong` comment in `types.ts` now say so. Checked against a real Redis. No
+  code change.
+
 ## [0.11.1] - 2026-12-18
 
 No change to the library: `src/` is the same as 0.11.0. 0.11.0 was tagged and released on
