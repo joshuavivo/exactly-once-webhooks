@@ -256,7 +256,8 @@ committed result (DESIGN.md, limitation 8).
 The store makes an effect run once per event id. It cannot see an event that never
 arrives, for example after the provider disables your endpoint following days of
 failed deliveries (a 401 from an auth layer, a wrong signing secret, a broken
-deploy). Two small pieces let you check:
+deploy). Two small pieces let you check. They are on `main` and come in the next release;
+the current npm version, 0.10.2, does not export them yet.
 
 ```ts
 import { findMissedEvents } from "exactly-once-webhooks";
@@ -288,8 +289,8 @@ exits non-zero on a problem. Its tests use a fake `fetch`; they do not call Stri
 ## Measured, not claimed
 
 From [this run](https://github.com/joshuavivo/exactly-once-webhooks/actions/runs/44785460964) of
-`main` (commit `b341d5d`; the run page shows it as `d79bc75`, the same files before the
-history was rewritten to correct the author email) on a GitHub-hosted runner (Node 22, linux/x64) against real
+`main` (commit `b341d5d`; the run page shows `d79bc75`, an earlier id for the same files,
+see the 0.10.2 changelog) on a GitHub-hosted runner (Node 22, linux/x64) against real
 Postgres 16 and Redis 7. Throughput and latency vary a lot between runners; the "effect runs"
 column is the one that doesn't move.
 Reproduce with `npm run bench` (add `DATABASE_URL` / `REDIS_URL` for the servers).
@@ -321,7 +322,7 @@ How to read it:
   than once; your framework still receives and acks the webhook.
 - Not a signature verifier — verify the provider's signature before calling
   `run`.
-- Not a dependency to be scared of — it is 769 lines (`wc -l src/*.ts`, comments included) with no runtime
+- Not a dependency to be scared of — it is under 1,000 lines (`wc -l src/*.ts`, comments included) with no runtime
   dependencies, and you can read all of it.
 
 ## Design and limitations
