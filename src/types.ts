@@ -90,7 +90,10 @@ export interface IdempotencyStore<Ctx = unknown> {
    * Duplicates in `keys` are fine and an empty list gives an empty set. It exists
    * so a store can answer many keys in a few round trips instead of one each; the
    * three stores in this package implement it. `findMissedEvents` uses it when
-   * present and falls back to `hasCompleted`.
+   * present and falls back to `hasCompleted`. Where `hasCompleted` throws for a
+   * key, `completedAmong` may instead leave it out when it reads with MGET: on
+   * Redis, a key of another type (a hash, a list) makes `hasCompleted` throw
+   * `WRONGTYPE`, while `MGET` reads it as missing.
    */
   completedAmong?(keys: readonly string[]): Promise<Set<string>>;
 }

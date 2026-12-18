@@ -239,6 +239,10 @@ but as an error you can see. Keep the `keyPrefix` to this store: a value under t
 that is not JSON makes `run`, `hasCompleted` and `completedAmong` throw, naming the key.
 Other JSON there (`null`, a number, a string, an array) never reads as done: the check
 reports it as missed, and `run` waits on it until `maxWaitMs` and then throws a timeout.
+A key of another Redis type (a hash, a list) makes `run` and `hasCompleted` throw Redis's
+`WRONGTYPE` error without running the effect. `completedAmong` does the same when it reads
+key by key (Redis Cluster after a CROSSSLOT error, or a client without `mget`), but when it
+reads with `MGET` it treats the key as not done, and the delivery check lists it as missed.
 
 ### `onRetry` (Redis and Postgres stores)
 
