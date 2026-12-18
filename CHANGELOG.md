@@ -34,6 +34,11 @@ follow [Semantic Versioning](https://semver.org/).
   shape, instead of throwing a `TypeError`.
 
 ### Changed
+- **README: the delivery-check section says its functions are not released yet.** It showed
+  `findMissedEvents` with no note, and npm still has 0.10.2, which does not export it, so the
+  example failed for anyone who installed from npm. The size line said 769 lines; `wc -l src/*.ts`
+  gives 871 now, so it says under 1,000. The benchmark note is shorter and points here for the
+  commit-id history.
 - Docs: Redis eviction: every key has a TTL, so `allkeys-*` and `volatile-*` policies can both
   drop a done record early; use `noeviction`. The delivery check example takes
   `STORE_TABLE` / `STORE_PREFIX` for a non-default Postgres table or Redis prefix.
