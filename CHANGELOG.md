@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-18
+
 ### Added
 - **`hasCompleted(key)` on the stores (optional on `IdempotencyStore`).** True only when
   the key's effect finished and its done record exists. A pending claim, a failed
@@ -34,11 +36,18 @@ follow [Semantic Versioning](https://semver.org/).
   shape, instead of throwing a `TypeError`.
 
 ### Changed
-- **README: the delivery-check section says its functions are not released yet.** It showed
-  `findMissedEvents` with no note, and npm still has 0.10.2, which does not export it, so the
-  example failed for anyone who installed from npm. The size line said 769 lines; `wc -l src/*.ts`
-  gives 871 now, so it says under 1,000. The benchmark note is shorter and points here for the
+- **README: the delivery-check section says these functions need 0.11.0.** Before this
+  release it showed `findMissedEvents` with no note while npm had only 0.10.2, which does not
+  export it, so the example failed for anyone who installed from npm; #59 added a "not
+  released yet" note, and this release replaces it with "in 0.11.0 and later". The size line
+  said 769 lines; `wc -l src/*.ts` gives 871 now, so it says under 1,000. The benchmark note is shorter and points here for the
   commit-id history.
+- **README: three corrections to the new sections, found by the pre-release review.** A
+  JSON value under the Redis key prefix (`null`, a number, a string, an array) does not
+  throw: it reads as not done, and `run` times out on it; only a non-JSON value throws.
+  The `hasCompleted` example is written `store.hasCompleted?.(key)`, since the method is
+  optional on `IdempotencyStore` and strict TypeScript rejects the plain call. A Redis
+  `run` that returned `lostClaim: true` is added to the delivery check's false alarms.
 - Docs: Redis eviction: every key has a TTL, so `allkeys-*` and `volatile-*` policies can both
   drop a done record early; use `noeviction`. The delivery check example takes
   `STORE_TABLE` / `STORE_PREFIX` for a non-default Postgres table or Redis prefix.
