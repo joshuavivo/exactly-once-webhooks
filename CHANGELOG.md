@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-19
+
 ### Added
 - **`fromIoRedis` is now tested against a real ioredis client.** Until now the ioredis adapter
   had only run against a hand-written stub, which checks the argument order we expect but
