@@ -133,7 +133,7 @@ test("a store without hasCompleted rejects instead of reporting a clean check", 
   const { fetchFn } = fakeStripe({ endpoints: [enabled], events: [{ id: "evt_1" }] });
   await assert.rejects(
     checkDelivery({ apiKey: "sk_test_fake", store: { run: createMemoryStore().run }, fetch: fetchFn, now: () => NOW }),
-    /hasCompleted/,
+    /implements neither/,
   );
 });
 

@@ -19,6 +19,12 @@ follow [Semantic Versioning](https://semver.org/).
   back before and still is. Found by a read-only review, reproduced on Postgres 16.
 
 ### Changed
+- **Two tests now fail if the missing-method guard in `findMissedEvents` is deleted.** "A store
+  without hasCompleted is refused" (in `test/delivery-gap.test.ts` and in
+  `examples/stripe-delivery-check/check.test.ts`) matched `/hasCompleted/`, a word that
+  JavaScript's own `TypeError: store.hasCompleted is not a function` also contains, so they
+  passed with the guard gone. They now match the library's wording, "implements neither".
+  Checked by deleting the guard: both failed. Test-only, no code change.
 - **CI cannot hang for six hours any more.** `npm test` now passes `--test-timeout=60000`, and
   every workflow job that runs steps has `timeout-minutes: 15`. Mutation testing found that
   about a quarter of the possible faults in `src/` make a store hang, and until now one of
