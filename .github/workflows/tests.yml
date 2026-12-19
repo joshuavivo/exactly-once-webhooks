@@ -12,6 +12,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         node-version: [22, 24]
@@ -58,6 +59,7 @@ jobs:
   # dev dependency's major (6).
   redis-compat:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         node-redis: [4, 5, 6]
@@ -82,12 +84,13 @@ jobs:
       - run: npm install --no-save redis@${{ matrix.node-redis }}
       - run: node -p "'node-redis ' + require('redis/package.json').version"
       - run: npm run typecheck
-      - run: node --test test/redis-store.test.ts
+      - run: node --test --test-timeout=60000 test/redis-store.test.ts
 
   # The release workflow publishes what `npm pack` produces. Prove that artifact
   # installs into a fresh project and works, on every change.
   package:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

@@ -259,7 +259,9 @@ These are the things a reviewer should know going in. None are hidden.
    reset `TO DEFAULT`, which is the server or role default: a `lock_timeout` your
    app `SET` on the connection does not apply inside the effect (it is back after
    commit). To bound the effect's own lock waits, set it per role
-   (`ALTER ROLE ... SET lock_timeout`) or with `SET LOCAL` inside the effect.
+   (`ALTER ROLE ... SET lock_timeout`) or with `SET LOCAL` inside the effect. A lock timeout
+   raised there reaches your caller as Postgres's own error (`55P03`), unchanged; only
+   a timeout on the claim itself becomes the "waiting for key" error.
 7. **A holder that rolls back hands the key straight to a waiter.** The waiter's
    `INSERT ... ON CONFLICT DO NOTHING` is blocked on the holder's uncommitted row;
    when the holder rolls back, the waiter's insert succeeds and it claims the key

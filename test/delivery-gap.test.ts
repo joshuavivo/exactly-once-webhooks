@@ -56,7 +56,7 @@ test("works with the Redis store, honouring its key prefix", async () => {
 
 test("a store without hasCompleted is refused, not treated as all-missed or all-fine", async () => {
   const bare = { run: createMemoryStore().run };
-  await assert.rejects(findMissedEvents({ store: bare, eventIds: ["evt_1"] }), /hasCompleted/);
+  await assert.rejects(findMissedEvents({ store: bare, eventIds: ["evt_1"] }), /implements neither/);
 });
 
 test("uses completedAmong once for the whole list, not hasCompleted per id", async () => {

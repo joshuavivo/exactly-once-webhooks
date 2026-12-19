@@ -6,7 +6,44 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **`fromIoRedis` is now tested against a real ioredis client.** Until now the ioredis adapter
+  had only run against a hand-written stub, which checks the argument order we expect but
+  not what ioredis does with it. `ioredis` 6 is a dev dependency, and when `REDIS_URL` is
+  set the shared contract runs through `fromIoRedis(new Redis(url))` against a real Redis,
+  plus a `lostClaim` test through the same client (the Lua compare-and-set via ioredis).
+  Only ioredis 6 is checked; the `redis-compat` job still covers node-redis 4, 5 and 6 and
+  now also runs this ioredis section. No change to the adapter.
+
+### Fixed
+- **Postgres: a lock timeout from your own effect was reported as a wait for the key.** The
+  store rewrote every `55P03` error into "timed out after Nms waiting for key ... (another
+  caller holds it; the next delivery will retry)". That message is only true for the claim's
+  own wait. When the `55P03` came from the effect, for example from the `SET LOCAL
+  lock_timeout` that DESIGN.md limitation 6 recommends, the duration was `lockTimeoutMs`
+  instead of the effect's own, the thing waited on was a row in your tables and not the
+  key, and nobody else held the key. Now only a `55P03` before the effect starts is
+  rewritten; one from the effect (or from the commit after it) reaches the caller
+  unchanged, the way a `40001` from the effect already did. The transaction was rolled
+  back before and still is. Found by a read-only review, reproduced on Postgres 16.
+
 ### Changed
+- **Two tests now fail if the missing-method guard in `findMissedEvents` is deleted.** "A store
+  without hasCompleted is refused" (in `test/delivery-gap.test.ts` and in
+  `examples/stripe-delivery-check/check.test.ts`) matched `/hasCompleted/`, a word that
+  JavaScript's own `TypeError: store.hasCompleted is not a function` also contains, so they
+  passed with the guard gone. They now match the library's wording, "implements neither".
+  Checked by deleting the guard: both failed. Test-only, no code change.
+- **CI cannot hang for six hours any more.** `npm test` now passes `--test-timeout=60000`, and
+  every workflow job that runs steps has `timeout-minutes: 15`. Mutation testing found that
+  about a quarter of the possible faults in `src/` make a store hang, and until now one of
+  those would have run to GitHub's 6-hour limit. The two limits cover different hangs. A test
+  that waits on something that never arrives (a lock, a reply, a connection) fails after 60
+  seconds with its name. A test stuck in a loop that never lets timers run does not: with the
+  memory store changed to keep a failed key claimed, its waiters spin on an already-settled
+  promise, the 60-second timer never fires, and the run was still going after 300 seconds
+  (checked by hand). Only the 15-minute job limit ends that one. The whole suite takes about
+  4 seconds, so neither limit is close. No code change.
 - **Docs: a Redis key of another type under the store's prefix.** `run` and `hasCompleted`
   throw `WRONGTYPE` for it; `completedAmong` also throws when it reads key by key (Redis
   Cluster after CROSSSLOT), but reads it as not done when it reads with `MGET`, which
