@@ -36,7 +36,7 @@ follow [Semantic Versioning](https://semver.org/).
   Checked by deleting the guard: both failed. Test-only, no code change.
 - **CI cannot hang for six hours any more.** `npm test` now passes `--test-timeout=60000`, and
   every workflow job that runs steps has `timeout-minutes: 15`. Mutation testing found that
-  about a quarter of the possible faults in `src/` make a store hang, and until now one of
+  about a quarter of the mutants Stryker made in `src/` make a store hang, and until now one of
   those would have run to GitHub's 6-hour limit. The two limits cover different hangs. A test
   that waits on something that never arrives (a lock, a reply, a connection) fails after 60
   seconds with its name. A test stuck in a loop that never lets timers run does not: with the
