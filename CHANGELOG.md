@@ -6,6 +6,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **`fromIoRedis` is now tested against a real ioredis client.** Until now the ioredis adapter
+  had only run against a hand-written stub, which checks the argument order we expect but
+  not what ioredis does with it. `ioredis` 6 is a dev dependency, and when `REDIS_URL` is
+  set the shared contract runs through `fromIoRedis(new Redis(url))` against a real Redis,
+  plus a `lostClaim` test through the same client (the Lua compare-and-set via ioredis).
+  Only ioredis 6 is checked; the `redis-compat` job still covers node-redis 4, 5 and 6 and
+  now also runs this ioredis section. No change to the adapter.
+
 ### Fixed
 - **Postgres: a lock timeout from your own effect was reported as a wait for the key.** The
   store rewrote every `55P03` error into "timed out after Nms waiting for key ... (another
