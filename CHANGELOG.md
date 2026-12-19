@@ -6,6 +6,9 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- README: the Credits section now says where to reach the author for this kind of work.
+
 ## [0.11.2] - 2026-12-19
 
 ### Added

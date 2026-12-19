@@ -359,6 +359,8 @@ All three stores are held to the one shared contract in [`test/contract.ts`](htt
 
 Architected and directed by [Joshua Vivo](https://github.com/joshuavivo) ([Shadow Vivo LLC](https://shadowvivo.com)), built with AI assistance (Claude). The design and the judgment are mine.
 
+If you want your own system checked for this kind of failure, my Postgres and payments reliability review is described at https://shadowvivo.com/reliability-review/.
+
 ## License
 
 MIT
