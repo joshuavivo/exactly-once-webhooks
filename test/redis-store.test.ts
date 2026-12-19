@@ -50,6 +50,46 @@ if (redisUrl) {
     assert.deepEqual(next, { status: "processed", result: "on time" });
   });
 
+  // The same contract through fromIoRedis and a REAL ioredis client. Until this
+  // existed the ioredis adapter had only ever met the hand-written stub further
+  // down. Only a missing `ioredis` module skips; a connection failure must surface.
+  type IoRedisClient = Parameters<typeof fromIoRedis>[0] & { quit(): Promise<unknown> };
+  let ioredis: IoRedisClient | null = null;
+  try {
+    const specifier = "ioredis";
+    const mod = (await import(specifier)) as { default: new (url: string) => unknown };
+    ioredis = new mod.default(redisUrl) as IoRedisClient;
+  } catch (err) {
+    // Any other failure (a bad URL, for one) must fail this file, not skip it. A module missing
+    // inside ioredis itself carries the same code and would also skip.
+    if ((err as { code?: string }).code !== "ERR_MODULE_NOT_FOUND") throw err;
+    ioredis = null;
+  }
+  if (ioredis) {
+    const io = ioredis;
+    runContract({
+      label: "redis-real-ioredis",
+      makeStore: () => createRedisStore(fromIoRedis(io), { keyPrefix: `eow:io:${runId}:`, pollIntervalMs: 2 }),
+      makeKey: (name) => name,
+    });
+    test("[redis-real-ioredis] an effect that outlives its claim is flagged lostClaim through the real ioredis client", async () => {
+      // Proves the eval argument order and the Lua compare-and-set against the real
+      // client, which the stub cannot: after the 50 ms claim expires, the result
+      // write must report that it did not apply.
+      const store = createRedisStore(fromIoRedis(io), { keyPrefix: `eow:io:${runId}:`, pendingTtlSeconds: 0.05 });
+      const slow = await store.run("outlives_claim", async () => {
+        await new Promise((r) => setTimeout(r, 200));
+        return "late";
+      });
+      assert.deepEqual(slow, { status: "processed", result: "late", lostClaim: true });
+      const next = await store.run("outlives_claim", async () => "on time");
+      assert.deepEqual(next, { status: "processed", result: "on time" });
+    });
+    after(async () => { await io.quit(); });
+  } else {
+    test("redis-real-ioredis contract (skipped: the ioredis module is not installed)", { skip: true }, () => {});
+  }
+
   // Quit the client when the file is done. This is a hook, not a test, so it still
   // runs when a name filter (`--test-name-pattern`) selects only some tests;
   // as a test it was filtered out and the open connection kept the run alive.
