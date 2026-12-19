@@ -167,7 +167,12 @@ export function createPostgresStore(pool: Pool, options: PostgresStoreOptions = 
           }
           continue;
         }
-        if ((err as { code?: string }).code === "55P03") {
+        // Same rule for a lock timeout: only the claim's own wait (before the effect)
+        // is the "another caller holds the key" case this message describes. A 55P03
+        // from the effect's statements, say from a lock_timeout the effect set itself
+        // (DESIGN.md, limitation 6), waited on something else for a different time,
+        // so this message would be false for it. That error goes to the caller as is.
+        if ((err as { code?: string }).code === "55P03" && !effectStarted) {
           throw new Error(
             `timed out after ${lockTimeoutMs}ms waiting for key ${JSON.stringify(key)} ` +
               "(another caller holds it; the next delivery will retry)",

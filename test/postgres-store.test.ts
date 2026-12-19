@@ -161,6 +161,50 @@ if (url) {
     await (pool as unknown as { end(): Promise<void> }).end();
   });
 
+  test("[postgres] a lock timeout the effect sets and hits itself is not reported as a wait for the key", async () => {
+    // DESIGN.md limitation 6 tells users to SET LOCAL lock_timeout inside the effect.
+    // When that fires on the effect's own statement the caller must see Postgres's
+    // error, not a message about another caller holding the key.
+    const pool = await loadPool();
+    if (!pool) throw new Error("DATABASE_URL set but pg could not be loaded");
+    const store = createPostgresStore(pool, { lockTimeoutMs: 5000 });
+    const table = `eow_effect_locktimeout_${runId}`;
+    const key = `evt_pg_${runId}_effect_55p03`;
+    const setup = await pool.connect();
+    const blocker = await pool.connect();
+    try {
+      await setup.query(`CREATE TABLE ${table} (id int PRIMARY KEY, balance int)`);
+      await setup.query(`INSERT INTO ${table} VALUES (1, 0)`);
+      // Another connection holds the row lock the effect's UPDATE needs.
+      await blocker.query("BEGIN");
+      await blocker.query(`SELECT * FROM ${table} WHERE id = 1 FOR UPDATE`);
+      const started = Date.now();
+      await assert.rejects(
+        () => store.run(key, async (tx) => {
+          await tx.query("SET LOCAL lock_timeout = '150ms'");
+          await tx.query(`UPDATE ${table} SET balance = balance + 1 WHERE id = 1`);
+        }),
+        (e: Error & { code?: string }) => {
+          assert.equal(e.code, "55P03", "Postgres's own lock-timeout error, not a rewrapped one");
+          assert.doesNotMatch(e.message, /waiting for key/);
+          return true;
+        },
+      );
+      assert.ok(Date.now() - started < 4000, "it was the effect's 150ms timeout, not the claim's 5000ms");
+    } finally {
+      await blocker.query("ROLLBACK").catch(() => {});
+      blocker.release();
+      try {
+        await setup.query(`DROP TABLE IF EXISTS ${table}`);
+      } finally {
+        setup.release(); // the connection goes back even if the DROP fails
+      }
+    }
+    // The transaction rolled back, so the key is free and the effect can run again.
+    assert.deepEqual(await store.run(key, async () => "ok"), { status: "processed", result: "ok" });
+    await (pool as unknown as { end(): Promise<void> }).end();
+  });
+
   test("[postgres] hasCompleted is false again once the done row is pruned", async () => {
     const pool = await loadPool();
     if (!pool) throw new Error("DATABASE_URL set but pg could not be loaded");
@@ -409,6 +453,19 @@ test("a lock timeout (55P03) becomes a clear error and the transaction is rolled
   await assert.rejects(
     () => createPostgresStore(pool, { lockTimeoutMs: 50 }).run("k", async () => 1),
     (e: Error) => /timed out after 50ms waiting for key "k"/.test(e.message) && (e as Error & { cause?: unknown }).cause === timeout,
+  );
+  assert.equal(sqls.at(-1), "ROLLBACK");
+});
+
+test("a lock timeout (55P03) raised by the effect itself reaches the caller unchanged", async () => {
+  // Only a 55P03 on the claim, before the effect has started, means "another caller
+  // holds this key". One from the effect's own statements waited on something else,
+  // for a different time, so the store's message would be false for it.
+  const timeout = Object.assign(new Error("canceling statement due to lock timeout"), { code: "55P03" });
+  const { sqls, pool } = recordingPool((sql) => (/INSERT/.test(sql) ? { rows: [{ key: "k" }] } : { rows: [] }));
+  await assert.rejects(
+    () => createPostgresStore(pool, { lockTimeoutMs: 50 }).run("k", async () => { throw timeout; }),
+    (e: unknown) => e === timeout,
   );
   assert.equal(sqls.at(-1), "ROLLBACK");
 });

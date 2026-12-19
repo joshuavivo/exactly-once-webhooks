@@ -6,6 +6,18 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Postgres: a lock timeout from your own effect was reported as a wait for the key.** The
+  store rewrote every `55P03` error into "timed out after Nms waiting for key ... (another
+  caller holds it; the next delivery will retry)". That message is only true for the claim's
+  own wait. When the `55P03` came from the effect, for example from the `SET LOCAL
+  lock_timeout` that DESIGN.md limitation 6 recommends, the duration was `lockTimeoutMs`
+  instead of the effect's own, the thing waited on was a row in your tables and not the
+  key, and nobody else held the key. Now only a `55P03` before the effect starts is
+  rewritten; one from the effect (or from the commit after it) reaches the caller
+  unchanged, the way a `40001` from the effect already did. The transaction was rolled
+  back before and still is. Found by a read-only review, reproduced on Postgres 16.
+
 ### Changed
 - **CI cannot hang for six hours any more.** `npm test` now passes `--test-timeout=60000`, and
   every workflow job that runs steps has `timeout-minutes: 15`. Mutation testing found that
