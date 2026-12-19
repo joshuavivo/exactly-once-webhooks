@@ -7,6 +7,16 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **CI cannot hang for six hours any more.** `npm test` now passes `--test-timeout=60000`, and
+  every workflow job that runs steps has `timeout-minutes: 15`. Mutation testing found that
+  about a quarter of the possible faults in `src/` make a store hang, and until now one of
+  those would have run to GitHub's 6-hour limit. The two limits cover different hangs. A test
+  that waits on something that never arrives (a lock, a reply, a connection) fails after 60
+  seconds with its name. A test stuck in a loop that never lets timers run does not: with the
+  memory store changed to keep a failed key claimed, its waiters spin on an already-settled
+  promise, the 60-second timer never fires, and the run was still going after 300 seconds
+  (checked by hand). Only the 15-minute job limit ends that one. The whole suite takes about
+  4 seconds, so neither limit is close. No code change.
 - **Docs: a Redis key of another type under the store's prefix.** `run` and `hasCompleted`
   throw `WRONGTYPE` for it; `completedAmong` also throws when it reads key by key (Redis
   Cluster after CROSSSLOT), but reads it as not done when it reads with `MGET`, which

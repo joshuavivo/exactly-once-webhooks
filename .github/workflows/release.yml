@@ -13,12 +13,15 @@ permissions:
   contents: read
 
 jobs:
+  # No timeout-minutes here: a job that calls a reusable workflow cannot set one.
+  # The jobs inside tests.yml carry their own.
   test:
     uses: ./.github/workflows/tests.yml
 
   release:
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -57,6 +60,7 @@ jobs:
   npm:
     needs: release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write # npm signs the provenance statement with this run's identity
