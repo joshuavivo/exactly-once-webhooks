@@ -6,6 +6,63 @@
 [![node](https://img.shields.io/badge/node-%E2%89%A522.18-informational)](package.json)
 [![license: MIT](https://img.shields.io/badge/license-MIT-informational)](LICENSE)
 
+**A payment provider can send the same webhook twice. Your customer should be credited once.**
+
+When copies of an event arrive, even at the same moment, one does the work and the rest are answered as duplicates. How strong that promise is depends on where you keep the record: Postgres, Redis or memory.
+
+![Five copies of one payment arrive at once: one is processed, four are duplicates, and the balance is credited once. A refund adds a reversal row.](https://raw.githubusercontent.com/joshuavivo/exactly-once-webhooks/main/docs/demo.gif)
+
+*Real output of `node examples/payment-path/demo.ts`, slowed down, with captions added. It uses the in-memory store.*
+
+```sh
+npm install exactly-once-webhooks
+```
+
+No runtime dependencies. Node.js 22.18 or newer, ESM only.
+
+- **On Postgres**, your write and its "done" record are saved together or not at all, if you write through the transaction the library hands you (`tx`). It works across many servers.
+- **On Redis**, it is a lease: use it when running twice does no harm.
+- **In memory**, it is for tests and a single process.
+- **Every store passes the same tests**, run against real Postgres and Redis in CI.
+
+A call to an outside API from inside your handler can still repeat. [Which store](#which-store) and [DESIGN.md](DESIGN.md#known-limitations) say exactly what each one promises.
+
+## Using it on a webhook endpoint
+
+```ts
+import { createPostgresStore } from "exactly-once-webhooks";
+import { Pool } from "pg";
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const store = createPostgresStore(pool);
+
+app.post("/webhooks/stripe", async (req, res) => {
+  const event = verifyAndParse(req); // your signature check
+
+  const { status } = await store.run(event.id, async (tx) => {
+    // `tx` is the SAME database transaction the idempotency record commits in,
+    // so your write and "this event is handled" either both land or neither does.
+    await tx.query(
+      "UPDATE accounts SET balance = balance + $1 WHERE id = $2",
+      [event.amount, event.accountId],
+    );
+    return { creditedCents: event.amount };
+  });
+
+  // status is "processed" the first time, "duplicate" on every retry.
+  res.sendStatus(200);
+});
+```
+
+Run `schema.sql` once to create the table it needs.
+
+## More detail
+
+Click a line to open it.
+
+<details>
+<summary><a name="background"></a><b>Background</b></summary>
+
 Process a payment webhook **once**, even when the provider delivers it twice or
 two copies arrive at the same moment.
 
@@ -49,7 +106,10 @@ verifies the signature, credits exactly once, writes an append-only ledger row i
 the same Postgres transaction, and dead-letters what it can't apply, with a test
 for each step. `node examples/payment-path/demo.ts` runs it with no services.
 
-## Which store
+</details>
+
+<details>
+<summary><a name="which-store"></a><b>Which store</b></summary>
 
 | | Postgres | Redis | Memory |
 |---|---|---|---|
@@ -63,7 +123,10 @@ Each cell is the short form of something [DESIGN.md](DESIGN.md) says at length.
 Read its [known limitations](DESIGN.md#known-limitations) before putting money
 through any of the three.
 
-## The problem, in one test
+</details>
+
+<details>
+<summary><a name="the-problem-in-one-test"></a><b>The problem, in one test</b></summary>
 
 ```ts
 let balance = 0;
@@ -83,36 +146,10 @@ balance; // 100 — credited once, not five times
 
 That test is the shared contract in `test/contract.ts` that every store runs, and it runs on every push.
 
-## Using it on a webhook endpoint
+</details>
 
-```ts
-import { createPostgresStore } from "exactly-once-webhooks";
-import { Pool } from "pg";
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const store = createPostgresStore(pool);
-
-app.post("/webhooks/stripe", async (req, res) => {
-  const event = verifyAndParse(req); // your signature check
-
-  const { status } = await store.run(event.id, async (tx) => {
-    // `tx` is the SAME database transaction the idempotency record commits in,
-    // so your write and "this event is handled" either both land or neither does.
-    await tx.query(
-      "UPDATE accounts SET balance = balance + $1 WHERE id = $2",
-      [event.amount, event.accountId],
-    );
-    return { creditedCents: event.amount };
-  });
-
-  // status is "processed" the first time, "duplicate" on every retry.
-  res.sendStatus(200);
-});
-```
-
-Run `schema.sql` once to create the table it needs.
-
-## Why it holds across many servers
+<details>
+<summary><a name="why-it-holds-across-many-servers"></a><b>Why it holds across many servers</b></summary>
 
 The Postgres store rests on two database properties, not on application logic:
 
@@ -131,7 +168,10 @@ Because the effect runs inside that transaction, your write to `accounts` and th
 "handled" record commit together. There is no window where one landed and the
 other didn't.
 
-## API
+</details>
+
+<details>
+<summary><a name="api"></a><b>API</b></summary>
 
 ### `store.run(key, effect)`
 
@@ -256,7 +296,10 @@ when the connection runs at `REPEATABLE READ` or `SERIALIZABLE`: a waiter that
 started before the holder committed takes one extra pass to read the holder's
 committed result (DESIGN.md, limitation 8).
 
-## Know when webhooks stop arriving
+</details>
+
+<details>
+<summary><a name="know-when-webhooks-stop-arriving"></a><b>Know when webhooks stop arriving</b></summary>
 
 The store makes an effect run once per event id. It cannot see an event that never
 arrives, for example after the provider disables your endpoint following days of
@@ -292,7 +335,10 @@ is a script for a daily cron: it lists Stripe's webhook endpoints (flags any
 `disabled`), lists recent events with `fetch` (no SDK), runs `findMissedEvents`, and
 exits non-zero on a problem. Its tests use a fake `fetch`; they do not call Stripe.
 
-## Measured, not claimed
+</details>
+
+<details>
+<summary><a name="measured-not-claimed"></a><b>Measured, not claimed</b></summary>
 
 From [this run](https://github.com/joshuavivo/exactly-once-webhooks/actions/runs/44785460964) of
 `main` (commit `b341d5d`; the run page shows `d79bc75`, an earlier id for the same files,
@@ -322,7 +368,10 @@ How to read it:
   connection (DESIGN limitation 6). Since 0.9 that wait is bounded by
   `lockTimeoutMs` (#11).
 
-## What this is not
+</details>
+
+<details>
+<summary><a name="what-this-is-not"></a><b>What this is not</b></summary>
 
 - Not a queue or a retry scheduler — it makes *your* handler safe to call more
   than once; your framework still receives and acks the webhook.
@@ -331,7 +380,10 @@ How to read it:
 - Not a dependency to be scared of — it is under 1,000 lines (`wc -l src/*.ts`, comments included) with no runtime
   dependencies, and you can read all of it.
 
-## Design and limitations
+</details>
+
+<details>
+<summary><a name="design-and-limitations"></a><b>Design and limitations</b></summary>
 
 [`DESIGN.md`](DESIGN.md) states the guarantee precisely (exactly-once *processing*
 on an at-least-once *delivery* channel), walks through the two race conditions each
@@ -340,7 +392,10 @@ growth needs a retention job, the memory store only dedups within its window, sl
 effects hold a lock, and stored results must be JSON-serialisable. Read it before
 putting real money through this.
 
-## Development
+</details>
+
+<details>
+<summary><a name="development"></a><b>Development</b></summary>
 
 ```
 npm install
@@ -355,13 +410,17 @@ docker compose down
 
 All three stores are held to the one shared contract in [`test/contract.ts`](https://github.com/joshuavivo/exactly-once-webhooks/blob/main/test/contract.ts).
 
+</details>
+
+<details>
+<summary><a name="license"></a><b>License</b></summary>
+
+MIT
+
+</details>
+
 ## Credits
 
 Architected and directed by [Joshua Vivo](https://github.com/joshuavivo) ([Shadow Vivo LLC](https://shadowvivo.com)), built with AI assistance (Claude). The design and the judgment are mine.
 
 If you want your own system checked for this kind of failure, my Postgres and payments reliability review is described at https://shadowvivo.com/reliability-review/.
-
-## License
-
-MIT
-
