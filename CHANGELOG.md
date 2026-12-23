@@ -6,6 +6,9 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- The README opens with a recording of the payment-path demo; the detail is folded below it.
+
 ### Changed
 - README: the Credits section now says where to reach the author for this kind of work.
 
