@@ -8,24 +8,23 @@
 
 **A payment provider can send the same webhook twice. Your customer should be credited once.**
 
-When copies of an event arrive, even at the same moment, one does the work and the rest are answered as duplicates. How strong that promise is depends on where you keep the record: Postgres, Redis or memory.
+![One payment arrives five times at once. One copy is processed, four are duplicates, and the account is credited once.](https://raw.githubusercontent.com/joshuavivo/exactly-once-webhooks/main/docs/demo.gif)
 
-![Five copies of one payment arrive at once: one is processed, four are duplicates, and the balance is credited once. A refund adds a reversal row.](https://raw.githubusercontent.com/joshuavivo/exactly-once-webhooks/main/docs/demo.gif)
-
-*Real output of `node examples/payment-path/demo.ts`, slowed down, with captions added. It uses the in-memory store.*
+*Real output of `node examples/payment-path/demo.ts` with the in-memory store, trimmed and slowed down. Drawings and captions added.*
 
 ```sh
 npm install exactly-once-webhooks
 ```
 
-No runtime dependencies. Node.js 22.18 or newer, ESM only.
+| Keep the record in | What you get |
+|---|---|
+| **Postgres** | Your write and its "done" record are saved together or not at all, across many servers, if you write through the `tx` it hands you |
+| **Redis** | A lease. Use it when running twice does no harm |
+| **Memory** | For tests and a single process |
 
-- **On Postgres**, your write and its "done" record are saved together or not at all, if you write through the transaction the library hands you (`tx`). It works across many servers.
-- **On Redis**, it is a lease: use it when running twice does no harm.
-- **In memory**, it is for tests and a single process.
-- **Every store passes the same tests**, run against real Postgres and Redis in CI.
+A call to an outside API from inside your handler can still repeat. [DESIGN.md](DESIGN.md#known-limitations) says exactly what each store promises.
 
-A call to an outside API from inside your handler can still repeat. [Which store](#which-store) and [DESIGN.md](DESIGN.md#known-limitations) say exactly what each one promises.
+No runtime dependencies. Node.js 22.18+, ESM only. Every store passes the same tests, run against real Postgres and Redis in CI.
 
 ## Using it on a webhook endpoint
 
