@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import type { IdempotencyStore, Outcome } from "../src/index.ts";
 
 // The behavioural contract every IdempotencyStore must satisfy, written once and
@@ -276,7 +276,7 @@ export function runContract({ label, makeStore, makeKey, propertyRuns = 100 }: C
     });
 
     await fc.assert(
-      fc.asyncProperty(schedule, async ({ failsFirst, deliveries }) => {
+      fc.property(schedule, async ({ failsFirst, deliveries }) => {
         caseNo += 1;
         const keyCount = failsFirst.length;
         const state = failsFirst.map(() => ({ attempts: 0, inFlight: 0, maxInFlight: 0, successes: 0, successAttempt: 0 }));

@@ -11,6 +11,10 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - README: the Credits section now says where to reach the author for this kind of work.
+- Dev dependency: `fast-check` 4 to 5 for the shared contract's property test. Version 5 has no
+  default export, so the import changed; the test also calls `property`, because `asyncProperty`
+  is now a deprecated alias. The generated schedules and the assertions are the same. Nothing in
+  the package changes.
 
 ## [0.11.2] - 2026-12-19
 
